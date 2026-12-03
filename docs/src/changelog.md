@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased](https://github.com/QuantumKitHub/TensorOperations.jl/compare/v5.8.4...HEAD)
+## [Unreleased](https://github.com/QuantumKitHub/TensorOperations.jl/compare/v5.8.5...HEAD)
 
 ### Added
 
@@ -17,9 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- In tensor index notation, `r[;]` now denotes a tensor with no indices, just like `r[]` ([#325](https://github.com/QuantumKitHub/TensorOperations.jl/issues/325)).
-
 ### Performance
+
+## [5.8.5](https://github.com/QuantumKitHub/TensorOperations.jl/compare/v5.8.4...v5.8.5) - 2026-12-02
+
+### Changed
+
+- Compat with JLArrays is extended to include 0.5 ([#326](https://github.com/QuantumKitHub/TensorOperations.jl/pull/326)).
+
+### Fixed
+
+- In tensor index notation, `r[;]` now denotes a tensor with no indices, just like `r[]` ([#325](https://github.com/QuantumKitHub/TensorOperations.jl/issues/325)).
 
 ## [5.8.4](https://github.com/QuantumKitHub/TensorOperations.jl/compare/v5.8.3...v5.8.4) - 2026-11-16
 
