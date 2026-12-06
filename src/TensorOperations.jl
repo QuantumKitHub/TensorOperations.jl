@@ -6,7 +6,7 @@ using TupleTools: TupleTools, isperm, invperm
 using LinearAlgebra
 using LinearAlgebra: mul!, BlasFloat
 using Strided
-using StridedViews: isstrided
+using StridedViews: StridedViews, isstrided
 using PtrArrays
 using LRUCache
 

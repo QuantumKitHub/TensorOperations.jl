@@ -14,7 +14,8 @@ function blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
         map(n -> ifelse(n > N₁, n - N₁, n + N₂), pAB)
     end
     cp = allocator_checkpoint!(allocator)
-    if contract_memcost(C, A, pA, B, pB, pAB) <= contract_memcost(C, B, rpB, A, rpA, rpAB)
+    memcost = contract_memcost(C, A, pA, B, pB, pAB)
+    if iszero(memcost) || memcost <= contract_memcost(C, B, rpB, A, rpA, rpAB)
         C = _blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
     else
         C = _blas_contract!(C, B, rpB, A, rpA, rpAB, α, β, backend, allocator)
@@ -86,12 +87,13 @@ function _blas_contract_C!(C, A, B, pAB, ipAB, α, β, backend, allocator)
 end
 
 # reshape `A` into the matrix with the indices `p[1]` as rows and `p[2]` as columns, assuming
-# this is possible without any further allocations
+# that both groups of indices can be fused (see `_canfuse`), i.e. that this is possible
+# without any further allocations
 function _blas_matrix(A::StridedView, p::Index2Tuple)
-    sz = size(A)
-    m = prod(TupleTools.getindices(sz, p[1]))
-    n = prod(TupleTools.getindices(sz, p[2]))
-    return sreshape(permutedims(A, linearize(p)), (m, n))
+    sz, st = size(A), strides(A)
+    _, m, s1 = _canfuse(unsafe_getindices(sz, p[1]), unsafe_getindices(st, p[1]))
+    _, n, s2 = _canfuse(unsafe_getindices(sz, p[2]), unsafe_getindices(st, p[2]))
+    return StridedViews.unsafe_stridedview(A, (m, n), (s1, s2))
 end
 
 function isblascontractable(A::StridedView, p::Index2Tuple)
