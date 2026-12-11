@@ -25,6 +25,10 @@ numin(p::Index2Tuple) = length(p[2])
 numind(p::Index2Tuple) = numout(p) + numin(p)
 numind(p::IndexTuple) = length(p)
 
+# `TupleTools.getindices(t, p)` without bounds checks: every index in `p` has to be valid for
+# `t`, e.g. because `p` has already been checked to be a valid permutation
+@inline unsafe_getindices(t::Tuple, p::IndexTuple) = map(i -> @inbounds(t[i]), p)
+
 trivialpermutation(p::IndexTuple{N}) where {N} = ntuple(identity, Val(N))
 function trivialpermutation(p::Index2Tuple)
     return (trivialpermutation(p[1]), numout(p) .+ trivialpermutation(p[2]))

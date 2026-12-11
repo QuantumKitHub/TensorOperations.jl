@@ -130,6 +130,25 @@ struct Scaler{T}
 end
 (s::Scaler)(x) = scale(x, s.α)
 (s::Scaler)(x, y) = scale(x * y, s.α)
+# `β * c + α * a`, to compute `C = β * C + α * A` as a single map over `(C, C, A)`
+struct Axpby{Tα, Tβ}
+    α::Tα
+    β::Tβ
+end
+(f::Axpby)(c, a) = VectorInterface.add(c, a, f.α, f.β)
+
+# Views that are only handed to the Strided kernels are constructed with
+# `unsafe_stridedview`, which skips the normalization of the strides of size 1 dimensions
+# (the kernels never use those), and which can directly encode dimensions along which an
+# array is broadcast or reduced as zero strides with the full size, so that `promoteshape`
+# has nothing left to do.
+#
+# `p` has to be a valid permutation of the dimensions of `A`; this is not checked.
+function unsafe_permutedview(A::StridedView, p::IndexTuple)
+    return StridedViews.unsafe_stridedview(
+        A, unsafe_getindices(size(A), p), unsafe_getindices(strides(A), p)
+    )
+end
 
 function stridedtensoradd!(
         C::StridedView, A::StridedView, pA::IndexTuple, α::Number, β::Number,
@@ -138,11 +157,17 @@ function stridedtensoradd!(
     dimcheck_tensoradd(C, A, pA)
     !istrivialpermutation(pA) && Base.mightalias(C, A) &&
         throw(ArgumentError("output tensor must not be aliased with input tensor"))
-    Ap = permutedims(A, pA)
+    isempty(C) && return C
+    Ap = unsafe_permutedview(A, pA)
+    # The sizes have been checked above, so this skips `_mapreducedim!` (which only adds the
+    # handling of empty arrays and `promoteshape`) and calls the inlined pipeline entry
+    # point directly. Inlining it here lets the compiler keep the views in registers instead
+    # of passing them through a function call, which saves 5-20 ns for small arrays.
     if iszero(β)
-        Strided._mapreducedim!(Scaler(α), nothing, nothing, size(C), (C, Ap))
+        Strided._mapreduce_order!(Scaler(α), nothing, nothing, (C, Ap))
     else
-        Strided._mapreducedim!(Scaler(α), Adder(), Scaler(β), size(C), (C, Ap))
+        # a single pass over `C`, instead of an `initop` pass and a reduction kernel
+        Strided._mapreduce_order!(Axpby(α, β), nothing, nothing, (C, C, Ap))
     end
     return C
 end
@@ -154,13 +179,18 @@ function stridedtensortrace!(
     dimcheck_tensortrace(C, A, p, q)
     Base.mightalias(C, A) &&
         throw(ArgumentError("output tensor must not be aliased with input tensor"))
-    newsize = linearize(size(C), TupleTools.getindices(size(A), q[1]))
-    stA = strides(A)
-    newstrides = linearize(
-        TupleTools.getindices(stA, p),
-        TupleTools.getindices(stA, q[1]) .+ TupleTools.getindices(stA, q[2])
+    szA, stA = size(A), strides(A)
+    traceszA = TupleTools.getindices(szA, q[1])
+    newsize = (size(C)..., traceszA...)
+    A′ = StridedViews.unsafe_stridedview(
+        A, newsize,
+        (
+            TupleTools.getindices(stA, p)...,
+            (TupleTools.getindices(stA, q[1]) .+ TupleTools.getindices(stA, q[2]))...,
+        )
     )
-    A′ = SV(A.parent, newsize, newstrides, A.offset, A.op)
+    # `C` is passed with its own size, so that it is still scaled by `β` if a traced
+    # dimension is empty
     Strided._mapreducedim!(Scaler(α), Adder(), Scaler(β), newsize, (C, A′))
     return C
 end
@@ -188,23 +218,35 @@ function stridedtensorcontract!(
     argcheck_tensorcontract(C, A, pA, B, pB, pAB)
     dimcheck_tensorcontract(C, A, pA, B, pB, pAB)
 
-    sizeA = size(A)
-    sizeB = size(B)
+    sizeA, stridesA = size(A), strides(A)
+    sizeB, stridesB = size(B), strides(B)
     csizeA = TupleTools.getindices(sizeA, pA[2])
-    csizeB = TupleTools.getindices(sizeB, pB[1])
     osizeA = TupleTools.getindices(sizeA, pA[1])
     osizeB = TupleTools.getindices(sizeB, pB[2])
-
-    AS = sreshape(permutedims(A, linearize(pA)), (osizeA..., one.(osizeB)..., csizeA...))
-    BS = sreshape(
-        permutedims(B, linearize(reverse(pB))),
-        (one.(osizeA)..., osizeB..., csizeB...)
-    )
-    CS = sreshape(
-        permutedims(C, invperm(pAB)),
-        (osizeA..., osizeB..., one.(csizeA)...)
-    )
     tsize = (osizeA..., osizeB..., csizeA...)
+
+    # loop over (outA..., outB..., contracted...), with zero strides along the dimensions
+    # that an array does not have
+    AS = StridedViews.unsafe_stridedview(
+        A, tsize,
+        (
+            TupleTools.getindices(stridesA, pA[1])..., map(zero, osizeB)...,
+            TupleTools.getindices(stridesA, pA[2])...,
+        )
+    )
+    BS = StridedViews.unsafe_stridedview(
+        B, tsize,
+        (
+            map(zero, osizeA)..., TupleTools.getindices(stridesB, pB[2])...,
+            TupleTools.getindices(stridesB, pB[1])...,
+        )
+    )
+    # `CS` has size 1 along the contracted dimensions, so that it is still scaled by `β` if
+    # one of them is empty
+    CS = StridedViews.unsafe_stridedview(
+        C, (osizeA..., osizeB..., map(one, csizeA)...),
+        (TupleTools.getindices(strides(C), invperm(pAB))..., map(zero, csizeA)...)
+    )
 
     Strided._mapreducedim!(Scaler(α), Adder(), Scaler(β), tsize, (CS, AS, BS))
     return C
