@@ -1,6 +1,10 @@
 using TensorOperations, VectorInterface
 using Enzyme, EnzymeTestUtils
 
+if VERSION < v"1.11"
+    Enzyme.Compiler.RunAttributor[] = false
+end
+
 # the full testsuite is really intensive
 # let's not run all of it on GitHub
 is_ci = get(ENV, "CI", "false") == "true"
@@ -308,4 +312,29 @@ end
     ref = gradient(TensorOperations.DefaultAllocator())
     @test all(gradient(allocator) .≈ ref)
     @test all(gradient(allocator) .≈ ref)
+end
+
+# custom struct which wraps its storage and allocates it through `tensoralloc`
+# so that a `ManualAllocator` temporary of it wraps a `PtrArray`
+struct StorageWrapper{A <: AbstractVector}
+    data::A
+end
+function TensorOperations.tensoralloc(
+        ::Type{StorageWrapper{A}}, structure, istemp::Val, allocator = TensorOperations.DefaultAllocator()
+    ) where {A}
+    return StorageWrapper(TensorOperations.tensoralloc(A, structure, istemp, allocator))
+end
+function wrapped_temporary(x)
+    allocator = TensorOperations.ManualAllocator()
+    w = TensorOperations.tensoralloc(StorageWrapper{Vector{Float64}}, length(x), Val(true), allocator)
+    copyto!(w.data, x)
+    s = sum(abs2, w.data)
+    TensorOperations.tensorfree!(w.data, allocator)
+    return s
+end
+@testset "ManualAllocator temporary of a wrapper type" begin
+    x = randn(5)
+    dx = zero(x)
+    Enzyme.autodiff(Reverse, wrapped_temporary, Active, Duplicated(x, dx))
+    @test dx ≈ 2x
 end
