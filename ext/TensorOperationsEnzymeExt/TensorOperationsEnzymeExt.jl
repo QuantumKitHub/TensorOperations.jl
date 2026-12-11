@@ -1,7 +1,8 @@
 module TensorOperationsEnzymeExt
 
 using TensorOperations
-using TensorOperations: AbstractBackend, DefaultAllocator, CUDAAllocator, ManualAllocator
+using TensorOperations: AbstractBackend, DefaultAllocator, CUDAAllocator, AMDAllocator,
+    ManualAllocator, BufferAllocator
 using TensorOperations.PtrArrays: PtrArray
 using VectorInterface
 using TupleTools
@@ -12,7 +13,9 @@ using Enzyme.EnzymeCore: EnzymeRules
 @inline EnzymeRules.inactive_type(v::Type{<:AbstractBackend}) = true
 @inline EnzymeRules.inactive_type(v::Type{DefaultAllocator}) = true
 @inline EnzymeRules.inactive_type(v::Type{<:CUDAAllocator}) = true
+@inline EnzymeRules.inactive_type(v::Type{AMDAllocator}) = true
 @inline EnzymeRules.inactive_type(v::Type{ManualAllocator}) = true
+@inline EnzymeRules.inactive_type(v::Type{<:BufferAllocator}) = true
 @inline EnzymeRules.inactive_type(v::Type{<:Index2Tuple}) = true
 @inline EnzymeRules.inactive_type(v::Type{<:IndexTuple}) = true
 
@@ -35,10 +38,10 @@ function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensoralloc)},
         ::Type{RT},
-        ttype::Const,
+        ttype::Const{<:Type{<:AbstractArray}},
         structure::Const,
         istemp::Const,
-        allocator::Const
+        allocator::Annotation
     ) where {RT}
     primal = EnzymeRules.needs_primal(config) ? TensorOperations.tensoralloc(ttype.val, structure.val, Val(false), allocator.val) : nothing
     shadow = EnzymeRules.needs_shadow(config) ? zerovector!(TensorOperations.tensoralloc(ttype.val, structure.val, Val(false), allocator.val)) : nothing
@@ -50,10 +53,10 @@ function EnzymeRules.reverse(
         func::Const{typeof(TensorOperations.tensoralloc)},
         ::Type{RT},
         cache,
-        ttype::Const,
+        ttype::Const{<:Type{<:AbstractArray}},
         structure::Const,
         istemp::Const,
-        allocator::Const,
+        allocator::Annotation,
     ) where {RT}
     return nothing, nothing, nothing, nothing
 end
@@ -62,10 +65,10 @@ function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensoralloc)},
         ::Type{RT},
-        ttype::Const,
+        ttype::Const{<:Type{<:AbstractArray}},
         structure::Const,
         istemp::Const{Val{true}},
-        allocator::Const{ManualAllocator}
+        allocator::Annotation{ManualAllocator}
     ) where {RT}
     primal_data = TensorOperations.tensoralloc(ttype.val, structure.val, Val(false), allocator.val)
     primal = PtrArray(pointer(primal_data), size(primal_data)...)
@@ -84,10 +87,10 @@ function EnzymeRules.reverse(
         func::Const{typeof(TensorOperations.tensoralloc)},
         ::Type{RT},
         cache,
-        ttype::Const,
+        ttype::Const{<:Type{<:AbstractArray}},
         structure::Const,
         istemp::Const{Val{true}},
-        allocator::Const{ManualAllocator},
+        allocator::Annotation{ManualAllocator},
     ) where {RT}
     return nothing, nothing, nothing, nothing
 end
@@ -124,7 +127,7 @@ function EnzymeRules.augmented_primal(
         pAB_dpAB::Const{<:Index2Tuple},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TB <: Number, TC <: Number}
     # form caches if needed
     cache_A = EnzymeRules.overwritten(config)[3] ? copy(A_dA.val) : nothing
@@ -152,7 +155,7 @@ function EnzymeRules.reverse(
         pAB_dpAB::Const{<:Index2Tuple},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TB <: Number, TC <: Number}
     cache_A, cache_B, cache_C = cache
     Aval = something(cache_A, A_dA.val)
@@ -208,7 +211,7 @@ function EnzymeRules.forward(
         pAB_dpAB::Annotation{<:Index2Tuple},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TB <: Number, TC <: Number}
     ba = map(ba_ -> getfield(ba_, :val), ba_dba)
     α = α_dα.val
@@ -252,7 +255,7 @@ function EnzymeRules.augmented_primal(
         conjA_dconjA::Const{Bool},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TC <: Number}
     # form caches if needed
     cache_A = EnzymeRules.overwritten(config)[3] ? copy(A_dA.val) : nothing
@@ -278,7 +281,7 @@ function EnzymeRules.reverse(
         conjA_dconjA::Const{Bool},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TC <: Number}
     cache_A, cache_C = cache
     Aval = something(cache_A, A_dA.val)
@@ -324,7 +327,7 @@ function EnzymeRules.forward(
         conjA_dconjA::Const{Bool},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TC <: Number}
     pA = pA_dpA.val
     conjA = conjA_dconjA.val
@@ -372,7 +375,7 @@ function EnzymeRules.augmented_primal(
         conjA_dconjA::Const{Bool},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TC <: Number}
     # form caches if needed
     cache_A = EnzymeRules.overwritten(config)[3] ? copy(A_dA.val) : nothing
@@ -399,7 +402,7 @@ function EnzymeRules.reverse(
         conjA_dconjA::Const{Bool},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TC <: Number}
     cache_A, cache_C = cache
     Aval = something(cache_A, A_dA.val)
@@ -447,7 +450,7 @@ function EnzymeRules.forward(
         conjA_dconjA::Const{Bool},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
-        ba_dba::Const...,
+        ba_dba::Annotation...,
     ) where {RT, Tα <: Number, Tβ <: Number, TA <: Number, TC <: Number}
     p = p_dp.val
     q = q_dq.val
