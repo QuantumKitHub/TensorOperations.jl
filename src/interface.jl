@@ -251,7 +251,8 @@ function tensorcontract_type end
 
 Convert the scalar `α` into a standardized type suitable for combining with the output tensor `C`.
 This hook can be used to reduce the number of compiled specializations of some kernels,
-by ensuring that the scalars always arrive in a canonical type.
+by ensuring that the scalars always arrive in a canonical type. Real scalars are converted
+to `real(scalartype(C))`, since scaling a complex tensor by a complex scalar is slower.
 
 !!! warning
     Standardizing `Zero()` or `One()` discards their strong-zero and strong-one semantics, so a
@@ -261,6 +262,7 @@ by ensuring that the scalars always arrive in a canonical type.
 """
 standardize_scalartype(C, α::Number) = _standardize_scalartype(scalartype(C), α)
 _standardize_scalartype(::Type{T}, α::Number) where {T <: Number} = convert(T, α)
+_standardize_scalartype(::Type{T}, α::Real) where {T <: Complex} = convert(real(T), α)
 _standardize_scalartype(::Type, α::Number) = α      # ensure polynomials and symbolic types are left alone
 
 """
