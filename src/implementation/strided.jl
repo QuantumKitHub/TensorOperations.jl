@@ -130,13 +130,11 @@ struct Scaler{T}
 end
 (s::Scaler)(x) = scale(x, s.α)
 (s::Scaler)(x, y) = scale(x * y, s.α)
-# `β * c + α * a`, to compute `C = β * C + α * A` as a single map over `(C, C, A)`;
-# `@inline` is needed for complex scalars, for which the kernel otherwise calls it per element
-struct Axpby{Tα, Tβ}
-    α::Tα
-    β::Tβ
+# `β * c + x`, to compute `C = β * C + α * A` by updating `C` in place, for nonzero `β`
+struct Rescaled{T}
+    β::T
 end
-@inline (f::Axpby)(c, a) = VectorInterface.add(c, a, f.α, f.β)
+@inline (f::Rescaled)(c, x) = muladd(c, f.β, x)
 
 # The kernels below are called through `Strided._mapreduce_order!`, skipping the overhead of
 # `_mapreducedim!`. All views therefore have the full loop size, with zero strides along
@@ -154,7 +152,7 @@ function stridedtensoradd!(
     if iszero(β)
         Strided._mapreduce_order!(Scaler(α), nothing, nothing, (C, A′))
     else
-        Strided._mapreduce_order!(Axpby(α, β), nothing, nothing, (C, C, A′))
+        Strided._mapreduce_order!(Scaler(α), Rescaled(β), nothing, (C, A′))
     end
     return C
 end
