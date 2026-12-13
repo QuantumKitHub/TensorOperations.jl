@@ -125,11 +125,12 @@ end
 #-------------------------------------------------------------------------------------------
 struct Adder end
 (::Adder)(x, y) = VectorInterface.add(x, y)
+# `α * x` and `α * x * y`, for nonzero `α`
 struct Scaler{T}
     α::T
 end
-(s::Scaler)(x) = scale(x, s.α)
-(s::Scaler)(x, y) = scale(x * y, s.α)
+@inline (s::Scaler)(x) = x * s.α
+@inline (s::Scaler)(x, y) = x * y * s.α
 # `β * c + x`, to compute `C = β * C + α * A` by updating `C` in place, for nonzero `β`
 struct Rescaled{T}
     β::T
@@ -138,7 +139,8 @@ end
 
 # The kernels below are called through `Strided._mapreduce_order!`, skipping the overhead of
 # `_mapreducedim!`. All views therefore have the full loop size, with zero strides along
-# broadcast or reduced dimensions, and empty arrays are handled separately.
+# broadcast or reduced dimensions. Empty arrays and zero coefficients are handled separately,
+# such that the kernels need no checks per element.
 
 function stridedtensoradd!(
         C::StridedView, A::StridedView, pA::IndexTuple, α::Number, β::Number,
@@ -148,6 +150,10 @@ function stridedtensoradd!(
     !istrivialpermutation(pA) && Base.mightalias(C, A) &&
         throw(ArgumentError("output tensor must not be aliased with input tensor"))
     isempty(C) && return C
+    if iszero(α)
+        scale!(C, β)
+        return C
+    end
     A′ = unsafe_stridedview(A, size(C), unsafe_getindices(strides(A), pA))
     if iszero(β)
         Strided._mapreduce_order!(Scaler(α), nothing, nothing, (C, A′))
@@ -170,10 +176,11 @@ function stridedtensortrace!(
     stAt = unsafe_getindices(stA, q[1]) .+ unsafe_getindices(stA, q[2])
     A′ = unsafe_stridedview(A, tsize, linearize(unsafe_getindices(stA, p), stAt))
     C′ = unsafe_stridedview(C, tsize, linearize(strides(C), map(zero, q[1])))
-    if isempty(C′) # `C` itself can be non-empty if a traced dimension is empty
+    if iszero(α) || isempty(C′) # `C` itself can be non-empty if a traced dimension is empty
         scale!(C, β)
     else
-        Strided._mapreduce_order!(Scaler(α), Adder(), Scaler(β), (C′, A′))
+        # `scale` also zeroes `C` for `β = 0`, and is applied once per entry of `C`
+        Strided._mapreduce_order!(Scaler(α), Adder(), Base.Fix2(scale, β), (C′, A′))
     end
     return C
 end
@@ -208,10 +215,10 @@ function stridedtensorcontract!(
     A′ = unsafe_stridedview(A, tsize, linearize(stAC, unsafe_getindices(stA, pA[2])))
     B′ = unsafe_stridedview(B, tsize, linearize(stBC, unsafe_getindices(stB, pB[1])))
     C′ = unsafe_stridedview(C, tsize, linearize(strides(C), map(zero, pA[2])))
-    if isempty(C′) # `C` itself can be non-empty if a contracted dimension is empty
+    if iszero(α) || isempty(C′) # `C` itself can be non-empty if a contracted dimension is empty
         scale!(C, β)
     else
-        Strided._mapreduce_order!(Scaler(α), Adder(), Scaler(β), (C′, A′, B′))
+        Strided._mapreduce_order!(Scaler(α), Adder(), Base.Fix2(scale, β), (C′, A′, B′))
     end
     return C
 end
