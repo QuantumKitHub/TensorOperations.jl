@@ -303,3 +303,19 @@ end
     )
     @test C5 ≈ S * S
 end
+
+@testset "StridedBLAS contraction coefficients" for T in (Float64, ComplexF64)
+    A = randn(T, 3, 4)
+    B = randn(T, 4, 2)
+    C = fill(T(NaN), 3, 2)
+    p = ((1,), (2,))
+    pAB = ((1, 2), ())
+    backend = StridedBLAS()
+    α = T(2)
+    @tensor backend = backend C[i, j] = α * conj(A[i, k]) * B[k, j]
+    @test C ≈ α * conj(A) * B
+    @tensor backend = backend C[i, j] += A[i, k] * B[k, j]
+    @test C ≈ α * conj(A) * B + A * B
+    tensorcontract!(C, A, p, false, B, p, false, pAB, 2, -0.5, backend)
+    @test C ≈ 2 * A * B - 0.5 * (α * conj(A) * B + A * B)
+end
