@@ -94,7 +94,6 @@ function _blas_matrix(A::StridedView, p::Index2Tuple)
     return sreshape(permutedims(A, linearize(p)), (m, n))
 end
 
-# Keep the layout checks shared between cost estimation and contraction.
 @noinline function isblascontractable(A::StridedView, p::Index2Tuple)
     eltype(A) <: LinearAlgebra.BlasFloat || return false
 

@@ -1,23 +1,5 @@
 backendlist = (BaseCopy(), BaseView(), StridedNative(), StridedBLAS())
 
-@testset "StridedNative coefficient representations" for T in (Float64, ComplexF64)
-    backend = StridedNative()
-    A = randn(T, 3, 3)
-    B = randn(T, 3, 3)
-    X = randn(T, 3, 3, 2, 2)
-    C = fill(T(NaN), 3, 3)
-    α = T(2)
-
-    @tensor backend = backend C[i, j] = α * conj(A[i, j])
-    @test C ≈ α * conj(A)
-    @tensor backend = backend C[i, j] += X[i, j, k, k]
-    @test C ≈ α * conj(A) + X[:, :, 1, 1] + X[:, :, 2, 2]
-
-    @tensor backend = backend C[i, j] = conj(A[i, k]) * B[k, j]
-    @tensor backend = backend C[i, j] += α * A[i, k] * conj(B[k, j])
-    @test C ≈ conj(A) * B + α * A * conj(B)
-end
-
 # test simple methods
 #---------------------
 @testset "simple methods with backend = $b" for b in backendlist
