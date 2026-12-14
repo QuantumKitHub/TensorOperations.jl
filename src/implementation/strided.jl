@@ -13,8 +13,7 @@ select_backend(::typeof(tensorcontract!), C::StridedViewOrDiagonal, A::StridedVi
 #-------------------------------------------------------------------------------------------
 const SV = StridedView
 
-# Normalize coefficients in the caller so different scalar types share the same
-# view construction and conjugation branches in the non-inlined helpers.
+# Keep setup out of line so coefficient types can share compiled code.
 @inline function tensoradd!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
@@ -82,7 +81,6 @@ end
     return _blas_contract_checked!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
 end
 
-# Share the checks and BLAS setup across scalar representations such as One(), Zero() and T.
 @noinline function _blas_contract_checked!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
