@@ -14,7 +14,8 @@ function blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
         map(n -> ifelse(n > N₁, n - N₁, n + N₂), pAB)
     end
     cp = allocator_checkpoint!(allocator)
-    if contract_memcost(C, A, pA, B, pB, pAB) <= contract_memcost(C, B, rpB, A, rpA, rpAB)
+    memcost = contract_memcost(C, A, pA, B, pB, pAB)
+    if iszero(memcost) || memcost <= contract_memcost(C, B, rpB, A, rpA, rpAB)
         C = _blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
     else
         C = _blas_contract!(C, B, rpB, A, rpA, rpAB, α, β, backend, allocator)
@@ -88,10 +89,10 @@ end
 # reshape `A` into the matrix with the indices `p[1]` as rows and `p[2]` as columns, assuming
 # this is possible without any further allocations
 function _blas_matrix(A::StridedView, p::Index2Tuple)
-    sz = size(A)
-    m = prod(TupleTools.getindices(sz, p[1]))
-    n = prod(TupleTools.getindices(sz, p[2]))
-    return sreshape(permutedims(A, linearize(p)), (m, n))
+    sz, st = size(A), strides(A)
+    _, m, s1 = _canfuse(unsafe_getindices(sz, p[1]), unsafe_getindices(st, p[1]))
+    _, n, s2 = _canfuse(unsafe_getindices(sz, p[2]), unsafe_getindices(st, p[2]))
+    return unsafe_stridedview(A, (m, n), (s1, s2))
 end
 
 function isblascontractable(A::StridedView, p::Index2Tuple)
@@ -99,10 +100,10 @@ function isblascontractable(A::StridedView, p::Index2Tuple)
 
     sizeA = size(A)
     stridesA = strides(A)
-    sizeA1 = TupleTools.getindices(sizeA, p[1])
-    sizeA2 = TupleTools.getindices(sizeA, p[2])
-    stridesA1 = TupleTools.getindices(stridesA, p[1])
-    stridesA2 = TupleTools.getindices(stridesA, p[2])
+    sizeA1 = unsafe_getindices(sizeA, p[1])
+    sizeA2 = unsafe_getindices(sizeA, p[2])
+    stridesA1 = unsafe_getindices(stridesA, p[1])
+    stridesA2 = unsafe_getindices(stridesA, p[2])
 
     canfuse1, _, s1 = _canfuse(sizeA1, stridesA1)
     canfuse2, _, s2 = _canfuse(sizeA2, stridesA2)
@@ -120,13 +121,13 @@ function isblasdestination(A::StridedView, p::Index2Tuple)
     sizeA = size(A)
     stridesA = strides(A)
 
-    sizeA1 = TupleTools.getindices(sizeA, p[1])
-    stridesA1 = TupleTools.getindices(stridesA, p[1])
+    sizeA1 = unsafe_getindices(sizeA, p[1])
+    stridesA1 = unsafe_getindices(stridesA, p[1])
     canfuse1, _, s1 = _canfuse(sizeA1, stridesA1)
     (canfuse1 && s1 == 1) || return false
 
-    sizeA2 = TupleTools.getindices(sizeA, p[2])
-    stridesA2 = TupleTools.getindices(stridesA, p[2])
+    sizeA2 = unsafe_getindices(sizeA, p[2])
+    stridesA2 = unsafe_getindices(stridesA, p[2])
     canfuse2, _, _ = _canfuse(sizeA2, stridesA2)
     return canfuse2
 end
@@ -151,8 +152,8 @@ end
 
 function oindABinC(pAB, pA, pB)
     ipAB = invperm(linearize(pAB))
-    oindAinC = TupleTools.getindices(ipAB, trivialpermutation(pA[1]))
-    oindBinC = TupleTools.getindices(ipAB, numout(pA) .+ trivialpermutation(pB[2]))
+    oindAinC = unsafe_getindices(ipAB, trivialpermutation(pA[1]))
+    oindBinC = unsafe_getindices(ipAB, numout(pA) .+ trivialpermutation(pB[2]))
     return (oindAinC, oindBinC)
 end
 
