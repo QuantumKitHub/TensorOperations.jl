@@ -1,6 +1,7 @@
 module TensorOperationsMooncakeExt
 
 using TensorOperations
+using TensorOperations: ConjugationFlag
 # Mooncake imports ChainRulesCore as CRC to avoid name conflicts
 # here we import it ourselves to ensure the rules from the ChainRulesCore
 # extension are in fact loaded
@@ -55,16 +56,16 @@ _fdata(::PtrArray{T}, dC::PtrArray{T}) where {T} =
 _arrayify(x::CoDual{<:PtrArray}) = primal(x), PtrArray(tangent(x).data.ptr, size(primal(x))...)
 _arrayify(x) = arrayify(x)
 
-Mooncake.@is_primitive DefaultCtx Tuple{typeof(tensorcontract!), AbstractArray, AbstractArray, Index2Tuple, Bool, AbstractArray, Index2Tuple, Bool, Index2Tuple, Number, Number, Vararg{Any}}
+Mooncake.@is_primitive DefaultCtx Tuple{typeof(tensorcontract!), AbstractArray, AbstractArray, Index2Tuple, ConjugationFlag, AbstractArray, Index2Tuple, ConjugationFlag, Index2Tuple, Number, Number, Vararg{Any}}
 function Mooncake.rrule!!(
         ::CoDual{typeof(tensorcontract!)},
         C_dC::CoDual{<:AbstractArray{TC}},
         A_dA::CoDual{<:AbstractArray{TA}},
         pA_dpA::CoDual{<:Index2Tuple},
-        conjA_dconjA::CoDual{Bool},
+        conjA_dconjA::CoDual{<:ConjugationFlag},
         B_dB::CoDual{<:AbstractArray{TB}},
         pB_dpB::CoDual{<:Index2Tuple},
-        conjB_dconjB::CoDual{Bool},
+        conjB_dconjB::CoDual{<:ConjugationFlag},
         pAB_dpAB::CoDual{<:Index2Tuple},
         α_dα::CoDual{Tα},
         β_dβ::CoDual{Tβ},
@@ -85,7 +86,7 @@ function Mooncake.rrule!!(
     TensorOperations.tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, ba...)
     function contract_pb(::NoRData)
         scale!(C, C_cache, One())
-        dC, dA, dB, Δα, Δβ = TensorOperations.tensorcontract_pullback!(dC, dA, dB, C, A, pA, conjA, B, pB, conjB, pAB, α, β, ba...)
+        dC, dA, dB, Δα, Δβ = TensorOperations.tensorcontract_pullback!(dC, dA, dB, C, A, pA, Bool(conjA), B, pB, Bool(conjB), pAB, α, β, ba...)
         dα = isnothing(Δα) ? NoRData() : Δα
         dβ = isnothing(Δβ) ? NoRData() : Δβ
         return NoRData(), NoRData(), NoRData(), NoRData(), NoRData(), NoRData(), NoRData(), NoRData(), NoRData(), dα, dβ, map(ba_ -> NoRData(), ba)...
@@ -98,10 +99,10 @@ function Mooncake.frule!!(
         C_dC::Dual{<:AbstractArray{TC}},
         A_dA::Dual{<:AbstractArray{TA}},
         pA_dpA::Dual{<:Index2Tuple},
-        conjA_dconjA::Dual{Bool},
+        conjA_dconjA::Dual{<:ConjugationFlag},
         B_dB::Dual{<:AbstractArray{TB}},
         pB_dpB::Dual{<:Index2Tuple},
-        conjB_dconjB::Dual{Bool},
+        conjB_dconjB::Dual{<:ConjugationFlag},
         pAB_dpAB::Dual{<:Index2Tuple},
         α_dα::Dual{Tα},
         β_dβ::Dual{Tβ},
@@ -133,13 +134,13 @@ function Mooncake.frule!!(
     return C_dC
 end
 
-Mooncake.@is_primitive DefaultCtx Tuple{typeof(tensoradd!), AbstractArray, AbstractArray, Index2Tuple, Bool, Number, Number, Vararg{Any}}
+Mooncake.@is_primitive DefaultCtx Tuple{typeof(tensoradd!), AbstractArray, AbstractArray, Index2Tuple, ConjugationFlag, Number, Number, Vararg{Any}}
 function Mooncake.rrule!!(
         ::CoDual{typeof(tensoradd!)},
         C_dC::CoDual{<:AbstractArray{TC}},
         A_dA::CoDual{<:AbstractArray{TA}},
         pA_dpA::CoDual{<:Index2Tuple},
-        conjA_dconjA::CoDual{Bool},
+        conjA_dconjA::CoDual{<:ConjugationFlag},
         α_dα::CoDual{Tα},
         β_dβ::CoDual{Tβ},
         ba_dba::CoDual...,
@@ -155,7 +156,7 @@ function Mooncake.rrule!!(
     TensorOperations.tensoradd!(C, A, pA, conjA, α, β, ba...)
     function add_pb(::NoRData)
         scale!(C, C_cache, One())
-        dC, dA, Δα, Δβ = TensorOperations.tensoradd_pullback!(dC, dA, C, A, pA, conjA, α, β, ba...)
+        dC, dA, Δα, Δβ = TensorOperations.tensoradd_pullback!(dC, dA, C, A, pA, Bool(conjA), α, β, ba...)
         dα = isnothing(Δα) ? NoRData() : Δα
         dβ = isnothing(Δβ) ? NoRData() : Δβ
         return NoRData(), NoRData(), NoRData(), NoRData(), NoRData(), dα, dβ, map(ba_ -> NoRData(), ba)...
@@ -168,7 +169,7 @@ function Mooncake.frule!!(
         C_dC::Dual{<:AbstractArray{TC}},
         A_dA::Dual{<:AbstractArray{TA}},
         pA_dpA::Dual{<:Index2Tuple},
-        conjA_dconjA::Dual{Bool},
+        conjA_dconjA::Dual{<:ConjugationFlag},
         α_dα::Dual{Tα},
         β_dβ::Dual{Tβ},
         ba_dba::Dual...,
@@ -199,14 +200,14 @@ function Mooncake.frule!!(
     return C_dC
 end
 
-Mooncake.@is_primitive DefaultCtx Tuple{typeof(tensortrace!), AbstractArray, AbstractArray, Index2Tuple, Index2Tuple, Bool, Number, Number, Vararg{Any}}
+Mooncake.@is_primitive DefaultCtx Tuple{typeof(tensortrace!), AbstractArray, AbstractArray, Index2Tuple, Index2Tuple, ConjugationFlag, Number, Number, Vararg{Any}}
 function Mooncake.rrule!!(
         ::CoDual{typeof(tensortrace!)},
         C_dC::CoDual{<:AbstractArray{TC}},
         A_dA::CoDual{<:AbstractArray{TA}},
         p_dp::CoDual{<:Index2Tuple},
         q_dq::CoDual{<:Index2Tuple},
-        conjA_dconjA::CoDual{Bool},
+        conjA_dconjA::CoDual{<:ConjugationFlag},
         α_dα::CoDual{Tα},
         β_dβ::CoDual{Tβ},
         ba_dba::CoDual...,
@@ -223,7 +224,7 @@ function Mooncake.rrule!!(
     TensorOperations.tensortrace!(C, A, p, q, conjA, α, β, ba...)
     function trace_pb(::NoRData)
         scale!(C, C_cache, One())
-        dC, dA, Δα, Δβ = TensorOperations.tensortrace_pullback!(dC, dA, C, A, p, q, conjA, α, β, ba...)
+        dC, dA, Δα, Δβ = TensorOperations.tensortrace_pullback!(dC, dA, C, A, p, q, Bool(conjA), α, β, ba...)
         dα = isnothing(Δα) ? NoRData() : Δα
         dβ = isnothing(Δβ) ? NoRData() : Δβ
         return NoRData(), NoRData(), NoRData(), NoRData(), NoRData(), NoRData(), dα, dβ, map(ba_ -> NoRData(), ba)...
@@ -237,7 +238,7 @@ function Mooncake.frule!!(
         A_dA::Dual{<:AbstractArray{TA}},
         p_dp::Dual{<:Index2Tuple},
         q_dq::Dual{<:Index2Tuple},
-        conjA_dconjA::Dual{Bool},
+        conjA_dconjA::Dual{<:ConjugationFlag},
         α_dα::Dual{Tα},
         β_dβ::Dual{Tβ},
         ba_dba::Dual...,

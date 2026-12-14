@@ -24,6 +24,8 @@ export tensorcopy!, tensoradd!, tensortrace!, tensorcontract!, tensorproduct!, t
 export tensorcopy, tensoradd, tensortrace, tensorcontract, tensorproduct, scalartype
 export tensoralloc, tensorfree!, allocator_checkpoint!, allocator_reset!
 
+export IdentityFlag, ConjFlag
+
 export IndexTuple, Index2Tuple, linearize
 
 # export debug functionality
@@ -33,6 +35,7 @@ export checkcontractible, tensorcost
 #---------------------------
 include("indices.jl")
 include("backends.jl")
+include("conjugation.jl")
 include("interface.jl")
 include("utils.jl")
 

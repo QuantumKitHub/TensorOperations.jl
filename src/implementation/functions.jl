@@ -45,23 +45,23 @@ See also [`tensorcopy!`](@ref).
 function tensorcopy end
 
 function tensorcopy(
-        IC::Labels, A, IA::Labels, conjA::Bool = false, α::Number = One();
+        IC::Labels, A, IA::Labels, conjA::ConjugationFlag = false, α::Number = One();
         kwargs...
     )
     pA = add_indices(IA, IC)
     return tensorcopy(A, pA, conjA, α, _kwargs2args(; kwargs...)...)
 end
 # default `IC`
-function tensorcopy(A, IA::Labels, conjA::Bool = false, α::Number = One(); kwargs...)
+function tensorcopy(A, IA::Labels, conjA::ConjugationFlag = false, α::Number = One(); kwargs...)
     return tensorcopy(IA, A, IA, conjA, α; kwargs...)
 end
 # expert mode
 function tensorcopy(
-        A, pA::Index2Tuple, conjA::Bool = false, α::Number = One(),
+        A, pA::Index2Tuple, conjA::ConjugationFlag = false, α::Number = One(),
         backend = DefaultBackend(), allocator = DefaultAllocator()
     )
     TC = promote_add(scalartype(A), scalartype(α))
-    C = tensoralloc_add(TC, A, pA, conjA, Val(false), allocator)
+    C = tensoralloc_add(TC, A, pA, Bool(conjA), Val(false), allocator)
     return tensorcopy!(C, A, pA, conjA, α, backend, allocator)
 end
 
@@ -82,7 +82,7 @@ conjugated (`true`) or not (`false`).
 See also [`tensorcopy`](@ref) and [`tensoradd!`](@ref)
 """
 function tensorcopy!(
-        C, A, pA::Index2Tuple, conjA::Bool = false, α::Number = One(),
+        C, A, pA::Index2Tuple, conjA::ConjugationFlag = false, α::Number = One(),
         backend = DefaultBackend(), allocator = DefaultAllocator()
     )
     return tensoradd!(C, A, pA, conjA, α, Zero(), backend, allocator)
@@ -110,7 +110,7 @@ See also [`tensoradd!`](@ref).
 function tensoradd end
 
 function tensoradd(
-        IC::Labels, A, IA::Labels, conjA::Bool, B, IB::Labels, conjB::Bool,
+        IC::Labels, A, IA::Labels, conjA::ConjugationFlag, B, IB::Labels, conjB::ConjugationFlag,
         α::Number = One(), β::Number = One();
         kwargs...
     )
@@ -120,7 +120,7 @@ function tensoradd(
 end
 # default `IC`
 function tensoradd(
-        A, IA::Labels, conjA::Bool, B, IB::Labels, conjB::Bool,
+        A, IA::Labels, conjA::ConjugationFlag, B, IB::Labels, conjB::ConjugationFlag,
         α::Number = One(), β::Number = One();
         kwargs...
     )
@@ -142,13 +142,13 @@ function tensoradd(
 end
 # expert mode
 function tensoradd(
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         α::Number = One(), β::Number = One(),
         backend = DefaultBackend(), allocator = DefaultAllocator()
     )
     TC = promote_add(scalartype(A), scalartype(B), scalartype(α), scalartype(β))
-    C = tensoralloc_add(TC, A, pA, conjA, Val(false), allocator)
+    C = tensoralloc_add(TC, A, pA, Bool(conjA), Val(false), allocator)
     C = tensorcopy!(C, A, pA, conjA, α, backend, allocator)
     return tensoradd!(C, B, pB, conjB, β, One(), backend, allocator)
 end
@@ -173,12 +173,12 @@ See also [`tensortrace!`](@ref).
 """
 function tensortrace end
 
-function tensortrace(IC::Labels, A, IA::Labels, conjA::Bool, α::Number = One(); kwargs...)
+function tensortrace(IC::Labels, A, IA::Labels, conjA::ConjugationFlag, α::Number = One(); kwargs...)
     p, q = trace_indices(IA, IC)
     return tensortrace(A, p, q, conjA, α, _kwargs2args(; kwargs...)...)
 end
 # default `IC`
-function tensortrace(A, IA::Labels, conjA::Bool, α::Number = One(); kwargs...)
+function tensortrace(A, IA::Labels, conjA::ConjugationFlag, α::Number = One(); kwargs...)
     return tensortrace(unique2(IA), A, IA, conjA, α; kwargs...)
 end
 # default `conjA`
@@ -191,11 +191,11 @@ function tensortrace(A, IA::Labels, α::Number = One(); kwargs...)
 end
 # expert mode
 function tensortrace(
-        A, p::Index2Tuple, q::Index2Tuple, conjA::Bool, α::Number = One(),
+        A, p::Index2Tuple, q::Index2Tuple, conjA::ConjugationFlag, α::Number = One(),
         backend = DefaultBackend(), allocator = DefaultAllocator()
     )
     TC = promote_contract(scalartype(A), scalartype(α))
-    C = tensoralloc_add(TC, A, p, conjA, Val(false), allocator)
+    C = tensoralloc_add(TC, A, p, Bool(conjA), Val(false), allocator)
     return tensortrace!(C, A, p, q, conjA, α, Zero(), backend, allocator)
 end
 
@@ -223,7 +223,7 @@ See also [`tensorcontract!`](@ref).
 function tensorcontract end
 
 function tensorcontract(
-        IC::Labels, A, IA::Labels, conjA::Bool, B, IB::Labels, conjB::Bool,
+        IC::Labels, A, IA::Labels, conjA::ConjugationFlag, B, IB::Labels, conjB::ConjugationFlag,
         α::Number = One();
         kwargs...
     )
@@ -232,7 +232,7 @@ function tensorcontract(
 end
 # default `IC`
 function tensorcontract(
-        A, IA::Labels, conjA::Bool, B, IB::Labels, conjB::Bool,
+        A, IA::Labels, conjA::ConjugationFlag, B, IB::Labels, conjB::ConjugationFlag,
         α::Number = One();
         kwargs...
     )
@@ -251,13 +251,13 @@ function tensorcontract(A, IA::Labels, B, IB::Labels, α::Number = One(); kwargs
 end
 # expert mode
 function tensorcontract(
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple, α::Number = One(),
         backend = DefaultBackend(), allocator = DefaultAllocator()
     )
     TC = promote_contract(scalartype(A), scalartype(B), scalartype(α))
-    C = tensoralloc_contract(TC, A, pA, conjA, B, pB, conjB, pAB, Val(false), allocator)
+    C = tensoralloc_contract(TC, A, pA, Bool(conjA), B, pB, Bool(conjB), pAB, Val(false), allocator)
     return tensorcontract!(
         C, A, pA, conjA, B, pB, conjB, pAB, α, Zero(), backend, allocator
     )
@@ -286,7 +286,7 @@ See also [`tensorproduct!`](@ref) and [`tensorcontract`](@ref).
 function tensorproduct end
 
 function tensorproduct(
-        IC::Labels, A, IA::Labels, conjA::Bool, B, IB::Labels, conjB::Bool,
+        IC::Labels, A, IA::Labels, conjA::ConjugationFlag, B, IB::Labels, conjB::ConjugationFlag,
         α::Number = One();
         kwargs...
     )
@@ -295,7 +295,7 @@ function tensorproduct(
 end
 # default `IC`
 function tensorproduct(
-        A, IA::Labels, conjA::Bool, B, IB::Labels, conjB::Bool, α::Number = One();
+        A, IA::Labels, conjA::ConjugationFlag, B, IB::Labels, conjB::ConjugationFlag, α::Number = One();
         kwargs...
     )
     return tensorproduct(vcat(IA, IB), A, IA, conjA, B, IB, conjB, α; kwargs...)
@@ -310,8 +310,8 @@ function tensorproduct(A, IA::Labels, B, IB::Labels, α::Number = One(); kwargs.
 end
 # expert mode
 function tensorproduct(
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple, α::Number = One(),
         backend = DefaultBackend(), allocator = DefaultAllocator()
     )
@@ -337,8 +337,8 @@ See als [`tensorproduct`](@ref) and [`tensorcontract!`](@ref).
 """
 function tensorproduct!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number = One(), β::Number = Zero(),
         backend = DefaultBackend(), allocator = DefaultAllocator()
