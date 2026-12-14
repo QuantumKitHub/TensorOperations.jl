@@ -12,7 +12,10 @@ select_backend(::typeof(tensorcontract!), C::StridedViewOrDiagonal, A::StridedVi
 # Force strided implementation on AbstractArray instances with Strided backend
 #-------------------------------------------------------------------------------------------
 const SV = StridedView
-function tensoradd!(
+
+# Normalize coefficients in the caller so different scalar types share the same
+# view construction and conjugation branches in the non-inlined helpers.
+@inline function tensoradd!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
         α::Number, β::Number,
@@ -23,19 +26,23 @@ function tensoradd!(
     # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
+    return _strided_add!(C, A, pA, conjA, α′, β′)
+end
+
+@noinline function _strided_add!(C, A, pA, conjA, α, β)
     p = linearize(pA)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
     if conjA
-        stridedtensoradd!(SV(C), conj(SV(A)), p, α′, β′)
+        stridedtensoradd!(SV(C), conj(SV(A)), p, α, β)
     else
-        stridedtensoradd!(SV(C), SV(A), p, α′, β′)
+        stridedtensoradd!(SV(C), SV(A), p, α, β)
     end
 
     return C
 end
 
-function tensortrace!(
+@inline function tensortrace!(
         C::AbstractArray,
         A::AbstractArray, p::Index2Tuple, q::Index2Tuple, conjA::Bool,
         α::Number, β::Number,
@@ -46,13 +53,17 @@ function tensortrace!(
     # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
+    return _strided_trace!(C, A, p, q, conjA, α′, β′)
+end
+
+@noinline function _strided_trace!(C, A, p, q, conjA, α, β)
     p′ = linearize(p)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
     if conjA
-        stridedtensortrace!(SV(C), conj(SV(A)), p′, q, α′, β′)
+        stridedtensortrace!(SV(C), conj(SV(A)), p′, q, α, β)
     else
-        stridedtensortrace!(SV(C), SV(A), p′, q, α′, β′)
+        stridedtensortrace!(SV(C), SV(A), p′, q, α, β)
     end
 
     return C
@@ -91,7 +102,7 @@ function tensorcontract!(
     return C
 end
 
-function tensorcontract!(
+@inline function tensorcontract!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
         B::AbstractArray, pB::Index2Tuple, conjB::Bool,
@@ -104,17 +115,21 @@ function tensorcontract!(
     # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
+    return _strided_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′)
+end
+
+@noinline function _strided_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β)
     pAB′ = linearize(pAB)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
     if conjA && conjB
-        stridedtensorcontract!(SV(C), conj(SV(A)), pA, conj(SV(B)), pB, pAB′, α′, β′)
+        stridedtensorcontract!(SV(C), conj(SV(A)), pA, conj(SV(B)), pB, pAB′, α, β)
     elseif conjA
-        stridedtensorcontract!(SV(C), conj(SV(A)), pA, SV(B), pB, pAB′, α′, β′)
+        stridedtensorcontract!(SV(C), conj(SV(A)), pA, SV(B), pB, pAB′, α, β)
     elseif conjB
-        stridedtensorcontract!(SV(C), SV(A), pA, conj(SV(B)), pB, pAB′, α′, β′)
+        stridedtensorcontract!(SV(C), SV(A), pA, conj(SV(B)), pB, pAB′, α, β)
     else
-        stridedtensorcontract!(SV(C), SV(A), pA, SV(B), pB, pAB′, α′, β′)
+        stridedtensorcontract!(SV(C), SV(A), pA, SV(B), pB, pAB′, α, β)
     end
 
     return C
