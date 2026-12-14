@@ -58,7 +58,7 @@ function tensortrace!(
     return C
 end
 
-function tensorcontract!(
+@inline function tensorcontract!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
         B::AbstractArray, pB::Index2Tuple, conjB::Bool,
@@ -66,26 +66,37 @@ function tensorcontract!(
         α::Number, β::Number,
         backend::StridedBLAS, allocator = DefaultAllocator()
     )
+    α′ = standardize_scalartype(C, α)
+    β′ = standardize_scalartype(C, β)
+    return _blas_contract_checked!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
+end
+
+# Share the checks and BLAS setup across scalar representations such as One(), Zero() and T.
+@noinline function _blas_contract_checked!(
+        C::AbstractArray,
+        A::AbstractArray, pA::Index2Tuple, conjA::Bool,
+        B::AbstractArray, pB::Index2Tuple, conjB::Bool,
+        pAB::Index2Tuple,
+        α::Number, β::Number,
+        backend::StridedBLAS, allocator
+    )
     argcheck_tensorcontract(C, A, pA, B, pB, pAB)
     dimcheck_tensorcontract(C, A, pA, B, pB, pAB)
 
     (Base.mightalias(C, A) || Base.mightalias(C, B)) &&
         throw(ArgumentError("output tensor must not be aliased with input tensor"))
 
-    # standardize input types for compilation time
-    α′ = standardize_scalartype(C, α)
-    β′ = standardize_scalartype(C, β)
     pAB′ = linearize(pAB)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
     if conjA && conjB
-        blas_contract!(SV(C), conj(SV(A)), pA, conj(SV(B)), pB, pAB′, α′, β′, backend, allocator)
+        blas_contract!(SV(C), conj(SV(A)), pA, conj(SV(B)), pB, pAB′, α, β, backend, allocator)
     elseif conjA
-        blas_contract!(SV(C), conj(SV(A)), pA, SV(B), pB, pAB′, α′, β′, backend, allocator)
+        blas_contract!(SV(C), conj(SV(A)), pA, SV(B), pB, pAB′, α, β, backend, allocator)
     elseif conjB
-        blas_contract!(SV(C), SV(A), pA, conj(SV(B)), pB, pAB′, α′, β′, backend, allocator)
+        blas_contract!(SV(C), SV(A), pA, conj(SV(B)), pB, pAB′, α, β, backend, allocator)
     else
-        blas_contract!(SV(C), SV(A), pA, SV(B), pB, pAB′, α′, β′, backend, allocator)
+        blas_contract!(SV(C), SV(A), pA, SV(B), pB, pAB′, α, β, backend, allocator)
     end
 
     return C
