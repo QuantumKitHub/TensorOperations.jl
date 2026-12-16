@@ -95,7 +95,7 @@ function _blas_matrix(A::StridedView, p::Index2Tuple)
     return unsafe_stridedview(A, (m, n), (s1, s2))
 end
 
-function isblascontractable(A::StridedView, p::Index2Tuple)
+@noinline function isblascontractable(A::StridedView, p::Index2Tuple)
     eltype(A) <: LinearAlgebra.BlasFloat || return false
 
     sizeA = size(A)
@@ -115,7 +115,7 @@ function isblascontractable(A::StridedView, p::Index2Tuple)
     end
 end
 
-function isblasdestination(A::StridedView, p::Index2Tuple)
+@noinline function isblasdestination(A::StridedView, p::Index2Tuple)
     (eltype(A) <: LinearAlgebra.BlasFloat && A.op == identity) || return false
 
     sizeA = size(A)
