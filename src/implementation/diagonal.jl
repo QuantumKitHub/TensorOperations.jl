@@ -136,6 +136,10 @@ function _diagtensorcontract!(
         Bdiag::StridedView, pB::Index2Tuple,
         pAB::IndexTuple, α::Number, β::Number
     )
+    if iszero(α)
+        scale!(C, β)
+        return C
+    end
     sizeA = i -> size(A, i)
     csizeA = sizeA.(pA[2])
     osizeA = sizeA.(pA[1])
@@ -167,7 +171,7 @@ function _diagtensorcontract!(
         C2 = StridedView(C3.parent, totsize, newstrides, C3.offset, C3.op)
     end
 
-    Strided._mapreducedim!(Scaler(α), Adder(), Scaler(β), totsize, (C2, A2, B2))
+    Strided._mapreducedim!(Scaler(α), Adder(), Base.Fix2(scale, β), totsize, (C2, A2, B2))
 
     return C
 end
@@ -175,12 +179,16 @@ end
 function _diagdiagdiagcontract!(
         C::StridedView, Adiag::StridedView, Bdiag::StridedView, α::Number, β::Number
     )
+    if iszero(α)
+        scale!(C, β)
+        return C
+    end
     totsize = (length(C),)
     # required: `β` was standardized, so `Zero()` no longer kills NaNs in uninitialized `C`
     if iszero(β)
         Strided._mapreducedim!(Scaler(α), nothing, nothing, totsize, (C, Adiag, Bdiag))
     else
-        Strided._mapreducedim!(Scaler(α), Adder(), Scaler(β), totsize, (C, Adiag, Bdiag))
+        Strided._mapreducedim!(Scaler(α), Adder(), Base.Fix2(scale, β), totsize, (C, Adiag, Bdiag))
     end
     return C
 end
@@ -191,6 +199,10 @@ function _diagdiagcontract!(
         Bdiag::StridedView, pB::Index2Tuple,
         pAB::IndexTuple, α::Number, β::Number
     )
+    if iszero(α)
+        scale!(C, β)
+        return C
+    end
     if numin(pA) == 1 # matrix multiplication
         scale!(C, β)
         β = one(β)
@@ -221,7 +233,7 @@ function _diagdiagcontract!(
         C2 = StridedView(C3.parent, totsize, newstrides, C3.offset, C3.op)
     end
 
-    Strided._mapreducedim!(Scaler(α), Adder(), Scaler(β), totsize, (C2, A2, B2))
+    Strided._mapreducedim!(Scaler(α), Adder(), Base.Fix2(scale, β), totsize, (C2, A2, B2))
 
     return C
 end
