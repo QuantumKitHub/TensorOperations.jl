@@ -3,8 +3,8 @@
 #-------------------------------------------------------------------------------------------
 function tensorcontract!(
         C::AbstractArray,
-        A::AbstractArray, pA::Index2Tuple, conjA::Bool,
-        B::Diagonal, pB::Index2Tuple, conjB::Bool,
+        A::AbstractArray, pA::Index2Tuple, conjA::ConjugationFlag,
+        B::Diagonal, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number,
         ::StridedNative, allocator = DefaultAllocator()
@@ -19,11 +19,11 @@ function tensorcontract!(
     argcheck_tensorcontract(C, A, pA, B, pB, pAB′)
     dimcheck_tensorcontract(C, A, pA, B, pB, pAB′)
 
-    if conjA && conjB
+    if Bool(conjA) && Bool(conjB)
         _diagtensorcontract!(SV(C), conj(SV(A)), pA, conj(SV(B.diag)), pB, pAB′, α′, β′)
-    elseif conjA
+    elseif Bool(conjA)
         _diagtensorcontract!(SV(C), conj(SV(A)), pA, SV(B.diag), pB, pAB′, α′, β′)
-    elseif conjB
+    elseif Bool(conjB)
         _diagtensorcontract!(SV(C), SV(A), pA, conj(SV(B.diag)), pB, pAB′, α′, β′)
     else
         _diagtensorcontract!(SV(C), SV(A), pA, SV(B.diag), pB, pAB′, α′, β′)
@@ -33,8 +33,8 @@ end
 
 function tensorcontract!(
         C::AbstractArray,
-        A::Diagonal, pA::Index2Tuple, conjA::Bool,
-        B::AbstractArray, pB::Index2Tuple, conjB::Bool,
+        A::Diagonal, pA::Index2Tuple, conjA::ConjugationFlag,
+        B::AbstractArray, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number,
         ::StridedNative, allocator = DefaultAllocator()
@@ -57,11 +57,11 @@ function tensorcontract!(
         map(n -> ifelse(n > N₁, n - N₁, n + N₂), pAB′)
     end
 
-    if conjA && conjB
+    if Bool(conjA) && Bool(conjB)
         _diagtensorcontract!(SV(C), conj(SV(B)), rpB, conj(SV(A.diag)), rpA, rpAB, α′, β′)
-    elseif conjA
+    elseif Bool(conjA)
         _diagtensorcontract!(SV(C), SV(B), rpB, conj(SV(A.diag)), rpA, rpAB, α′, β′)
-    elseif conjB
+    elseif Bool(conjB)
         _diagtensorcontract!(SV(C), conj(SV(B)), rpB, SV(A.diag), rpA, rpAB, α′, β′)
     else
         _diagtensorcontract!(SV(C), SV(B), rpB, SV(A.diag), rpA, rpAB, α′, β′)
@@ -71,8 +71,8 @@ end
 
 function tensorcontract!(
         C::AbstractArray,
-        A::Diagonal, pA::Index2Tuple, conjA::Bool,
-        B::Diagonal, pB::Index2Tuple, conjB::Bool,
+        A::Diagonal, pA::Index2Tuple, conjA::ConjugationFlag,
+        B::Diagonal, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number,
         ::StridedNative, allocator = DefaultAllocator()
@@ -87,11 +87,11 @@ function tensorcontract!(
     argcheck_tensorcontract(C, A, pA, B, pB, pAB′)
     dimcheck_tensorcontract(C, A, pA, B, pB, pAB′)
 
-    if conjA && conjB
+    if Bool(conjA) && Bool(conjB)
         _diagdiagcontract!(SV(C), conj(SV(A.diag)), pA, conj(SV(B.diag)), pB, pAB′, α′, β′)
-    elseif conjA
+    elseif Bool(conjA)
         _diagdiagcontract!(SV(C), conj(SV(A.diag)), pA, SV(B.diag), pB, pAB′, α′, β′)
-    elseif conjB
+    elseif Bool(conjB)
         _diagdiagcontract!(SV(C), SV(A.diag), pA, conj(SV(B.diag)), pB, pAB′, α′, β′)
     else
         _diagdiagcontract!(SV(C), SV(A.diag), pA, SV(B.diag), pB, pAB′, α′, β′)
@@ -101,8 +101,8 @@ end
 
 function tensorcontract!(
         C::Diagonal,
-        A::Diagonal, pA::Index2Tuple, conjA::Bool,
-        B::Diagonal, pB::Index2Tuple, conjB::Bool,
+        A::Diagonal, pA::Index2Tuple, conjA::ConjugationFlag,
+        B::Diagonal, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number,
         ::StridedNative, allocator = DefaultAllocator()
@@ -118,11 +118,11 @@ function tensorcontract!(
     dimcheck_tensorcontract(C, A, pA, B, pB, pAB′)
 
     C2 = SV(C.diag)
-    if conjA && conjB
+    if Bool(conjA) && Bool(conjB)
         _diagdiagdiagcontract!(C2, conj(SV(A.diag)), conj(SV(B.diag)), α′, β′)
-    elseif conjA
+    elseif Bool(conjA)
         _diagdiagdiagcontract!(C2, conj(SV(A.diag)), SV(B.diag), α′, β′)
-    elseif conjB
+    elseif Bool(conjB)
         _diagdiagdiagcontract!(C2, SV(A.diag), conj(SV(B.diag)), α′, β′)
     else
         _diagdiagdiagcontract!(C2, SV(A.diag), SV(B.diag), α′, β′)

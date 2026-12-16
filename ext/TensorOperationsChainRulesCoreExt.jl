@@ -1,6 +1,7 @@
 module TensorOperationsChainRulesCoreExt
 
 using TensorOperations
+using TensorOperations: ConjugationFlag
 using TensorOperations: numind, numin, numout, promote_contract, _needs_tangent
 using TensorOperations: pullback_dC, pullback_dβ,
     tensoradd_pullback_dA, tensoradd_pullback_dα,
@@ -61,7 +62,7 @@ end
 function ChainRulesCore.rrule(
         ::typeof(TensorOperations.tensoradd!),
         C,
-        A, pA::Index2Tuple, conjA::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number,
         ba...
     )
@@ -81,9 +82,9 @@ function _rrule_tensoradd!(C, A, pA, conjA, α, β, ba)
         ΔC = unthunk(ΔC′)
 
         dC = β === Zero() ? ZeroTangent() : @thunk projectC(pullback_dC(ΔC, β))
-        dA = @thunk projectA(tensoradd_pullback_dA(ΔC, C_β, A, pA, conjA, α, ba...))
+        dA = @thunk projectA(tensoradd_pullback_dA(ΔC, C_β, A, pA, Bool(conjA), α, ba...))
         dα = if _needs_tangent(α)
-            @thunk projectα(tensoradd_pullback_dα(ΔC, C_β, A, pA, conjA, α, ba...))
+            @thunk projectα(tensoradd_pullback_dα(ΔC, C_β, A, pA, Bool(conjA), α, ba...))
         else
             ZeroTangent()
         end
@@ -102,8 +103,8 @@ end
 function ChainRulesCore.rrule(
         ::typeof(TensorOperations.tensorcontract!),
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number,
         ba...
@@ -124,10 +125,10 @@ function _rrule_tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, ba)
         ΔC = unthunk(ΔC′)
 
         dC = β === Zero() ? ZeroTangent() : @thunk projectC(pullback_dC(ΔC, β))
-        dA = @thunk projectA(tensorcontract_pullback_dA(ΔC, C_β, A, pA, conjA, B, pB, conjB, pAB, α, ba...))
-        dB = @thunk projectB(tensorcontract_pullback_dB(ΔC, C_β, A, pA, conjA, B, pB, conjB, pAB, α, ba...))
+        dA = @thunk projectA(tensorcontract_pullback_dA(ΔC, C_β, A, pA, Bool(conjA), B, pB, Bool(conjB), pAB, α, ba...))
+        dB = @thunk projectB(tensorcontract_pullback_dB(ΔC, C_β, A, pA, Bool(conjA), B, pB, Bool(conjB), pAB, α, ba...))
         dα = if _needs_tangent(α)
-            @thunk projectα(tensorcontract_pullback_dα(ΔC, C_β, A, pA, conjA, B, pB, conjB, pAB, α, ba...))
+            @thunk projectα(tensorcontract_pullback_dα(ΔC, C_β, A, pA, Bool(conjA), B, pB, Bool(conjB), pAB, α, ba...))
         else
             ZeroTangent()
         end
@@ -149,7 +150,7 @@ end
 
 function ChainRulesCore.rrule(
         ::typeof(tensortrace!), C,
-        A, p::Index2Tuple, q::Index2Tuple, conjA::Bool,
+        A, p::Index2Tuple, q::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number,
         ba...
     )
@@ -168,9 +169,9 @@ function _rrule_tensortrace!(C, A, p, q, conjA, α, β, ba)
         ΔC = unthunk(ΔC′)
 
         dC = β === Zero() ? ZeroTangent() : @thunk projectC(pullback_dC(ΔC, β))
-        dA = @thunk projectA(tensortrace_pullback_dA(ΔC, C_β, A, p, q, conjA, α, ba...))
+        dA = @thunk projectA(tensortrace_pullback_dA(ΔC, C_β, A, p, q, Bool(conjA), α, ba...))
         dα = if _needs_tangent(α)
-            @thunk projectα(tensortrace_pullback_dα(ΔC, C_β, A, p, q, conjA, α, ba...))
+            @thunk projectα(tensortrace_pullback_dα(ΔC, C_β, A, p, q, Bool(conjA), α, ba...))
         else
             ZeroTangent()
         end

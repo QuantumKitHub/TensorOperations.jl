@@ -25,6 +25,7 @@ ChainRulesTestUtils.test_method_tables()
 
     test_rrule(tensortrace!, C, A, p, q, false, α, β; atol, rtol)
     test_rrule(tensortrace!, C, A, p, q, true, α, β; atol, rtol)
+    test_rrule(tensortrace!, C, A, p, q, ConjFlag(), α, β; atol, rtol)
     test_rrule(tensortrace!, C, A, p, q, false, α, Zero() ⊢ NoTangent(); atol, rtol)
 
     test_rrule(tensortrace!, C, A, p, q, true, α, β, StridedBLAS(); atol, rtol)
@@ -55,6 +56,7 @@ end
     β = rand(T)
     test_rrule(tensoradd!, C, A, pA, false, α, β; atol, rtol)
     test_rrule(tensoradd!, C, A, pA, true, α, β; atol, rtol)
+    test_rrule(tensoradd!, C, A, pA, ConjFlag(), α, β; atol, rtol)
     test_rrule(tensoradd!, C, A, pA, true, α, Zero() ⊢ NoTangent(); atol, rtol)
 
     test_rrule(tensoradd!, C, A, pA, false, α, β, StridedBLAS(); atol, rtol)
@@ -82,6 +84,9 @@ end
 
     test_rrule(tensorcontract!, C, A, pA, false, B, pB, false, pAB, α, β; atol, rtol)
     test_rrule(tensorcontract!, C, A, pA, true, B, pB, false, pAB, α, β; atol, rtol)
+    test_rrule(
+        tensorcontract!, C, A, pA, ConjFlag(), B, pB, IdentityFlag(), pAB, α, β; atol, rtol
+    )
     test_rrule(tensorcontract!, C, A, pA, false, B, pB, true, pAB, α, β; atol, rtol)
     test_rrule(tensorcontract!, C, A, pA, true, B, pB, true, pAB, α, β; atol, rtol)
     test_rrule(tensorcontract!, C, A, pA, false, B, pB, true, pAB, α, Zero() ⊢ NoTangent(); atol, rtol)

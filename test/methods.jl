@@ -303,3 +303,79 @@ end
     )
     @test C5 ≈ S * S
 end
+
+@testset "Static conjugation flags" begin
+    Zero = TensorOperations.VectorInterface.Zero
+    A = randn(ComplexF64, 3, 3)
+    B = randn(ComplexF64, 3, 3)
+    D = Diagonal(diag(B))
+    p = ((1,), (2,))
+    pAB = ((1, 2), ())
+    for backend in (TensorOperations.DefaultBackend(), backendlist...)
+        @test tensorcopy(A, (1, 2), ConjFlag(); backend) ≈ conj(A)
+        @test tensortrace(A, (1, 1), ConjFlag(); backend)[] ≈ conj(tr(A))
+        @test tensoradd(A, (1, 2), IdentityFlag(), B, (1, 2), ConjFlag(); backend) ≈ A + conj(B)
+        for flagA in (IdentityFlag(), ConjFlag()), flagB in (IdentityFlag(), ConjFlag())
+            C = similar(A)
+            tensorcontract!(C, A, p, flagA, B, p, flagB, pAB, 1, Zero(), backend)
+            @test C ≈ (Bool(flagA) ? conj(A) : A) * (Bool(flagB) ? conj(B) : B)
+        end
+    end
+    @tensor C[i, j] := conj(A[i, k]) * conj(D[k, j])
+    @test C ≈ conj(A) * conj(D)
+    @test tensorcontract(A, p, ConjFlag(), B, p, false, pAB) ≈ conj(A) * B
+    @test ncon((A, B), ([-1, 1], [1, -2]), (true, false)) ≈ conj(A) * B
+end
+
+struct FlagTestTensor end
+struct StaticFlagTestBackend end
+struct BoolFlagTestBackend end
+
+function TensorOperations.select_backend(
+        ::Union{typeof(tensoradd!), typeof(tensortrace!), typeof(tensorcontract!)},
+        ::FlagTestTensor, ::FlagTestTensor, ::FlagTestTensor...
+    )
+    return StaticFlagTestBackend()
+end
+
+function TensorOperations.tensoradd!(
+        ::FlagTestTensor, ::FlagTestTensor, ::Index2Tuple,
+        flag::Union{IdentityFlag, ConjFlag}, ::Number, ::Number, ::StaticFlagTestBackend, allocator
+    )
+    return flag
+end
+
+function TensorOperations.tensortrace!(
+        ::FlagTestTensor, ::FlagTestTensor, ::Index2Tuple, ::Index2Tuple,
+        flag::Union{IdentityFlag, ConjFlag}, ::Number, ::Number, ::StaticFlagTestBackend, allocator
+    )
+    return flag
+end
+
+function TensorOperations.tensorcontract!(
+        ::FlagTestTensor, ::FlagTestTensor, ::Index2Tuple, flagA::Union{IdentityFlag, ConjFlag},
+        ::FlagTestTensor, ::Index2Tuple, flagB::Union{IdentityFlag, ConjFlag},
+        ::Index2Tuple, ::Number, ::Number, ::StaticFlagTestBackend, allocator
+    )
+    return flagA, flagB
+end
+
+function TensorOperations.tensorcontract!(
+        ::FlagTestTensor, ::FlagTestTensor, ::Index2Tuple, flagA::Bool,
+        ::FlagTestTensor, ::Index2Tuple, flagB::Bool,
+        ::Index2Tuple, ::Number, ::Number, ::BoolFlagTestBackend, allocator
+    )
+    return flagA, flagB
+end
+
+@testset "Conjugation flags at the backend boundary" begin
+    A = FlagTestTensor()
+    p = ((1,), (2,))
+    q = ((), ())
+    @test tensoradd!(A, A, p, ConjFlag()) === ConjFlag()
+    @test tensortrace!(A, A, p, q, IdentityFlag()) === IdentityFlag()
+    @test tensorcontract!(A, A, p, ConjFlag(), A, p, IdentityFlag(), p) ===
+        (ConjFlag(), IdentityFlag())
+    @test tensorcontract!(A, A, p, ConjFlag(), A, p, IdentityFlag(), p, 1, 0, BoolFlagTestBackend()) ===
+        (true, false)
+end

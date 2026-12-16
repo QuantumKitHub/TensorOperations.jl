@@ -2,7 +2,7 @@ module TensorOperationsEnzymeExt
 
 using TensorOperations
 using TensorOperations: AbstractBackend, DefaultAllocator, CUDAAllocator, AMDAllocator,
-    ManualAllocator, BufferAllocator
+    ManualAllocator, BufferAllocator, ConjugationFlag
 using TensorOperations.PtrArrays: PtrArray
 using VectorInterface
 using TupleTools
@@ -120,10 +120,10 @@ function EnzymeRules.augmented_primal(
         C_dC::Annotation{<:AbstractArray{TC}},
         A_dA::Annotation{<:AbstractArray{TA}},
         pA_dpA::Const{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         B_dB::Annotation{<:AbstractArray{TB}},
         pB_dpB::Const{<:Index2Tuple},
-        conjB_dconjB::Const{Bool},
+        conjB_dconjB::Const{<:ConjugationFlag},
         pAB_dpAB::Const{<:Index2Tuple},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
@@ -148,10 +148,10 @@ function EnzymeRules.reverse(
         C_dC::Annotation{<:AbstractArray{TC}},
         A_dA::Annotation{<:AbstractArray{TA}},
         pA_dpA::Const{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         B_dB::Annotation{<:AbstractArray{TB}},
         pB_dpB::Const{<:Index2Tuple},
-        conjB_dconjB::Const{Bool},
+        conjB_dconjB::Const{<:ConjugationFlag},
         pAB_dpAB::Const{<:Index2Tuple},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
@@ -170,16 +170,16 @@ function EnzymeRules.reverse(
     if !is_inactive(config, A_dA) && !is_inactive(config, C_dC)
         ΔC = C_dC.dval
         ΔA = A_dA.dval
-        TensorOperations.tensorcontract_pullback_dA!(ΔA, ΔC, Cval, Aval, pA, conjA, Bval, pB, conjB, pAB, α, ba...)
+        TensorOperations.tensorcontract_pullback_dA!(ΔA, ΔC, Cval, Aval, pA, Bool(conjA), Bval, pB, Bool(conjB), pAB, α, ba...)
     end
     if !is_inactive(config, B_dB) && !is_inactive(config, C_dC)
         ΔC = C_dC.dval
         ΔB = B_dB.dval
-        TensorOperations.tensorcontract_pullback_dB!(ΔB, ΔC, Cval, Aval, pA, conjA, Bval, pB, conjB, pAB, α, ba...)
+        TensorOperations.tensorcontract_pullback_dB!(ΔB, ΔC, Cval, Aval, pA, Bool(conjA), Bval, pB, Bool(conjB), pAB, α, ba...)
     end
     Δα = if !isa(α_dα, Const) && !is_inactive(config, C_dC)
         ΔC = C_dC.dval
-        TensorOperations.tensorcontract_pullback_dα(ΔC, Cval, Aval, pA, conjA, Bval, pB, conjB, pAB, α, ba...)
+        TensorOperations.tensorcontract_pullback_dα(ΔC, Cval, Aval, pA, Bool(conjA), Bval, pB, Bool(conjB), pAB, α, ba...)
     elseif !isa(α_dα, Const)
         zero(α_dα.val)
     else
@@ -204,10 +204,10 @@ function EnzymeRules.forward(
         C_dC::Annotation{<:AbstractArray{TC}},
         A_dA::Annotation{<:AbstractArray{TA}},
         pA_dpA::Annotation{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         B_dB::Annotation{<:AbstractArray{TB}},
         pB_dpB::Annotation{<:Index2Tuple},
-        conjB_dconjB::Const{Bool},
+        conjB_dconjB::Const{<:ConjugationFlag},
         pAB_dpAB::Annotation{<:Index2Tuple},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
@@ -252,7 +252,7 @@ function EnzymeRules.augmented_primal(
         C_dC::Annotation{<:AbstractArray{TC}},
         A_dA::Annotation{<:AbstractArray{TA}},
         pA_dpA::Const{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
         ba_dba::Annotation...,
@@ -278,7 +278,7 @@ function EnzymeRules.reverse(
         C_dC::Annotation{<:AbstractArray{TC}},
         A_dA::Annotation{<:AbstractArray{TA}},
         pA_dpA::Const{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
         ba_dba::Annotation...,
@@ -295,11 +295,11 @@ function EnzymeRules.reverse(
     if !is_inactive(config, A_dA) && !is_inactive(config, C_dC)
         ΔC = C_dC.dval
         ΔA = A_dA.dval
-        TensorOperations.tensoradd_pullback_dA!(ΔA, ΔC, Cval, Aval, pA, conjA, α, ba...)
+        TensorOperations.tensoradd_pullback_dA!(ΔA, ΔC, Cval, Aval, pA, Bool(conjA), α, ba...)
     end
     Δα = if !isa(α_dα, Const) && !is_inactive(config, C_dC)
         ΔC = C_dC.dval
-        TensorOperations.tensoradd_pullback_dα(ΔC, Cval, Aval, pA, conjA, α, ba...)
+        TensorOperations.tensoradd_pullback_dα(ΔC, Cval, Aval, pA, Bool(conjA), α, ba...)
     elseif !isa(α_dα, Const)
         zero(α_dα.val)
     else
@@ -324,7 +324,7 @@ function EnzymeRules.forward(
         C_dC::Annotation{<:AbstractArray{TC}},
         A_dA::Annotation{<:AbstractArray{TA}},
         pA_dpA::Annotation{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
         ba_dba::Annotation...,
@@ -372,7 +372,7 @@ function EnzymeRules.augmented_primal(
         A_dA::Annotation{<:AbstractArray{TA}},
         p_dp::Const{<:Index2Tuple},
         q_dq::Const{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
         ba_dba::Annotation...,
@@ -399,7 +399,7 @@ function EnzymeRules.reverse(
         A_dA::Annotation{<:AbstractArray{TA}},
         p_dp::Const{<:Index2Tuple},
         q_dq::Const{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
         ba_dba::Annotation...,
@@ -417,11 +417,11 @@ function EnzymeRules.reverse(
     if !is_inactive(config, A_dA) && !is_inactive(config, C_dC)
         ΔC = C_dC.dval
         ΔA = A_dA.dval
-        TensorOperations.tensortrace_pullback_dA!(ΔA, ΔC, Cval, Aval, p, q, conjA, α, ba...)
+        TensorOperations.tensortrace_pullback_dA!(ΔA, ΔC, Cval, Aval, p, q, Bool(conjA), α, ba...)
     end
     Δα = if !isa(α_dα, Const) && !is_inactive(config, C_dC)
         ΔC = C_dC.dval
-        TensorOperations.tensortrace_pullback_dα(ΔC, Cval, Aval, p, q, conjA, α, ba...)
+        TensorOperations.tensortrace_pullback_dα(ΔC, Cval, Aval, p, q, Bool(conjA), α, ba...)
     elseif !isa(α_dα, Const)
         zero(α_dα.val)
     else
@@ -447,7 +447,7 @@ function EnzymeRules.forward(
         A_dA::Annotation{<:AbstractArray{TA}},
         p_dp::Annotation{<:Index2Tuple},
         q_dq::Annotation{<:Index2Tuple},
-        conjA_dconjA::Const{Bool},
+        conjA_dconjA::Const{<:ConjugationFlag},
         α_dα::Annotation{Tα},
         β_dβ::Annotation{Tβ},
         ba_dba::Annotation...,

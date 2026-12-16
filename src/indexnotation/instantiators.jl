@@ -145,7 +145,11 @@ function instantiate_generaltensor(
             return :(throw(IndexError($err)))
         end
         push!(
-            out.args, :($dst = tensortrace!($dst, $src, $p, ($q1, $q2), $conj, $α, $β))
+            out.args, :(
+                $dst = tensortrace!(
+                    $dst, $src, $p, ($q1, $q2), $(conjugationflag(conj)), $α, $β
+                )
+            )
         )
         return out
     else
@@ -154,7 +158,7 @@ function instantiate_generaltensor(
             err = "add: $(tuple(srcleftind..., srcrightind...)) to $(tuple(leftind..., rightind...)))"
             return :(throw(IndexError($err)))
         end
-        push!(out.args, :($dst = tensoradd!($dst, $src, $p, $conj, $α, $β)))
+        push!(out.args, :($dst = tensoradd!($dst, $src, $p, $(conjugationflag(conj)), $α, $β)))
         return out
     end
 end
@@ -294,7 +298,11 @@ function instantiate_contraction(
     end
     push!(
         out.args,
-        :($dst = tensorcontract!($dst, $A, $pA, $conjA, $B, $pB, $conjB, $pAB, $α, $β))
+        :(
+            $dst = tensorcontract!(
+                $dst, $A, $pA, $(conjugationflag(conjA)), $B, $pB, $(conjugationflag(conjB)), $pAB, $α, $β
+            )
+        )
     )
     Atemp && push!(out.args, :(tensorfree!($A)))
     Btemp && push!(out.args, :(tensorfree!($B)))
