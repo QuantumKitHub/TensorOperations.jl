@@ -303,3 +303,22 @@ end
     )
     @test C5 ≈ S * S
 end
+
+@testset "StridedBLAS contraction layouts" begin
+    A = randn(ComplexF64, 3, 2, 4)
+    B = randn(ComplexF64, 3, 5, 2)
+    C = randn(ComplexF64, 2, 4, 5, 2)
+    α, β = 2.0im, -0.5
+    prodAB = reshape(A, 3, 8)' * reshape(B, 3, 10)
+    ref = α * prodAB + β * reshape(C, 8, 10)
+    p = ((2, 3), (1,))
+    q = ((1,), (2, 3))
+    r = ((1, 2, 3, 4), ())
+    @test tensorcontract!(C, A, p, true, B, q, false, r, α, β, StridedBLAS()) === C
+    @test reshape(C, 8, 10) ≈ ref
+
+    # Interleave the output indices to require a temporary matrix.
+    D = zeros(ComplexF64, 2, 5, 4, 2)
+    @tensor backend = StridedBLAS() D[i, l, j, m] = conj(A[k, i, j]) * B[k, l, m]
+    @test D ≈ permutedims(reshape(prodAB, size(C)), (1, 3, 2, 4))
+end

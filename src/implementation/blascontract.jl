@@ -4,21 +4,23 @@
 # all of the following methods expect that basic argument checks on dimensionality and
 # permutation validity have already been performed
 function blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
-    rpA = reverse(pA)
-    rpB = reverse(pB)
-    # note: `pAB` is only ever consumed through `linearize`/`invperm` from here on, so it is
-    # canonicalized to an `IndexTuple` and the reversed permutation does not need to be
-    # repartitioned the way `pAB` is
     pAB = linearize(pAB)
-    rpAB = let N₁ = numout(pA), N₂ = numin(pB)
-        map(n -> ifelse(n > N₁, n - N₁, n + N₂), pAB)
-    end
     cp = allocator_checkpoint!(allocator)
-    memcost = contract_memcost(C, A, pA, B, pB, pAB)
-    if iszero(memcost) || memcost <= contract_memcost(C, B, rpB, A, rpA, rpAB)
-        C = _blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
+    memcost, direct, ipAB = _blas_layout(C, A, pA, B, pB, pAB)
+    if direct
+        # Reuse the layout checks instead of repeating them in the packing helpers.
+        mul!(_blas_matrix(C, ipAB), _blas_matrix(A, pA), _blas_matrix(B, pB), α, β)
     else
-        C = _blas_contract!(C, B, rpB, A, rpA, rpAB, α, β, backend, allocator)
+        rpA = reverse(pA)
+        rpB = reverse(pB)
+        rpAB = let N₁ = numout(pA), N₂ = numin(pB)
+            map(n -> ifelse(n > N₁, n - N₁, n + N₂), pAB)
+        end
+        if iszero(memcost) || memcost <= first(_blas_layout(C, B, rpB, A, rpA, rpAB))
+            C = _blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
+        else
+            C = _blas_contract!(C, B, rpB, A, rpA, rpAB, α, β, backend, allocator)
+        end
     end
     allocator_reset!(allocator, cp)
     return C
@@ -157,9 +159,12 @@ function oindABinC(pAB, pA, pB)
     return (oindAinC, oindBinC)
 end
 
-function contract_memcost(C, A, pA, B, pB, pAB)
+function _blas_layout(C, A, pA, B, pB, pAB)
     ipAB = oindABinC(pAB, pA, pB)
-    return length(A) * (!isblascontractable(A, pA) || eltype(A) !== eltype(C)) +
-        length(B) * (!isblascontractable(B, pB) || eltype(B) !== eltype(C)) +
-        length(C) * !isblasdestination(C, ipAB)
+    copyA = !isblascontractable(A, pA) || eltype(A) !== eltype(C)
+    copyB = !isblascontractable(B, pB) || eltype(B) !== eltype(C)
+    copyC = !isblasdestination(C, ipAB)
+    cost = length(A) * copyA + length(B) * copyB + length(C) * copyC
+    # An empty tensor can require a copy even when its contribution to cost is zero.
+    return cost, !(copyA || copyB || copyC), ipAB
 end
