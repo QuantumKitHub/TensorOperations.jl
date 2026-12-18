@@ -34,7 +34,7 @@ See https://enzymead.github.io/Enzyme.jl/dev/faq/#faq-runtime-activity.
 @inline is_inactive(config, ::Const) = true
 @inline is_inactive(config, x::Annotation) = EnzymeRules.runtime_activity(config) && x.dval === x.val
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensoralloc)},
         ::Type{RT},
@@ -48,7 +48,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, nothing)
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensoralloc)},
         ::Type{RT},
@@ -61,7 +61,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensoralloc)},
         ::Type{RT},
@@ -82,7 +82,7 @@ function EnzymeRules.augmented_primal(
         EnzymeRules.needs_primal(config) ? primal : nothing, shadow, (primal_data, shadow_data)
     )
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensoralloc)},
         ::Type{RT},
@@ -95,7 +95,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensorfree!)},
         ::Type{RT},
@@ -103,7 +103,7 @@ function EnzymeRules.augmented_primal(
     ) where {RT}
     return EnzymeRules.AugmentedReturn(nothing, nothing, nothing)
 end
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensorfree!)},
         ::Type{RT},
@@ -113,7 +113,7 @@ function EnzymeRules.reverse(
     return ntuple(Returns(nothing), length(args))
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensorcontract!)},
         ::Type{RT},
@@ -140,7 +140,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, (cache_A, cache_B, cache_C))
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         func::Const{typeof(TensorOperations.tensorcontract!)},
         ::Type{RT},
@@ -197,7 +197,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, Δα, Δβ, map(ba_ -> nothing, ba)...
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         func::Const{typeof(TensorOperations.tensorcontract!)},
         ::Type{RT},
@@ -245,7 +245,7 @@ function EnzymeRules.forward(
     end
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         ::Annotation{typeof(tensoradd!)},
         ::Type{RT},
@@ -270,7 +270,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, (cache_A, cache_C))
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         ::Annotation{typeof(tensoradd!)},
         ::Type{RT},
@@ -317,7 +317,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing, Δα, Δβ, map(ba_ -> nothing, ba)...
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.FwdConfigWidth{1},
         ::Annotation{typeof(tensoradd!)},
         ::Type{RT},
@@ -364,7 +364,7 @@ function EnzymeRules.forward(
     end
 end
 
-function EnzymeRules.augmented_primal(
+@noinline function EnzymeRules.augmented_primal(
         config::EnzymeRules.RevConfigWidth{1},
         ::Annotation{typeof(tensortrace!)},
         ::Type{RT},
@@ -390,7 +390,7 @@ function EnzymeRules.augmented_primal(
     return EnzymeRules.AugmentedReturn(primal, shadow, (cache_A, cache_C))
 end
 
-function EnzymeRules.reverse(
+@noinline function EnzymeRules.reverse(
         config::EnzymeRules.RevConfigWidth{1},
         ::Annotation{typeof(tensortrace!)},
         ::Type{RT},
@@ -439,7 +439,7 @@ function EnzymeRules.reverse(
     return nothing, nothing, nothing, nothing, nothing, Δα, Δβ, map(ba_ -> nothing, ba)...
 end
 
-function EnzymeRules.forward(
+@noinline function EnzymeRules.forward(
         config::EnzymeRules.RevConfigWidth{1},
         ::Annotation{typeof(tensortrace!)},
         ::Type{RT},
