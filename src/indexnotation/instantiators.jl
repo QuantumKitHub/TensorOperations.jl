@@ -294,7 +294,11 @@ function instantiate_contraction(
     end
     push!(
         out.args,
-        :($dst = tensorcontract!($dst, $A, $pA, $conjA, $B, $pB, $conjB, $pAB, $α, $β))
+        :(
+            $dst = tensorcontract!(
+                $dst, $A, $pA, $(Val(conjA)), $B, $pB, $(Val(conjB)), $pAB, $α, $β
+            )
+        )
     )
     Atemp && push!(out.args, :(tensorfree!($A)))
     Btemp && push!(out.args, :(tensorfree!($B)))

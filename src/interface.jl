@@ -126,7 +126,8 @@ intermediate temporary, where `A` and `B` are contracted such that the indices `
 `A` are contracted with indices `pB[1]` of `B`. The remaining indices `(pA[1]..., pB[2]...)`
 are then permuted according to `pAB`. The operation `opA` acts as `identity` if `conjA`
 equals `false` and as `conj` if `conjA` equals `true`; the operation `opB` is determined by
-`conjB` analogously. Optionally specify a backend implementation to use, and an allocator
+`conjB` analogously. The flags can also be given as `Val(false)` or `Val(true)`, which is what
+`@tensor` emits. Optionally specify a backend implementation to use, and an allocator
 to be used if temporary tensor objects are needed.
 
 !!! warning 
@@ -135,11 +136,12 @@ to be used if temporary tensor objects are needed.
 See also [`tensorcontract`](@ref).
 """
 function tensorcontract! end
+const ConjFlag = Union{Bool, Val{false}, Val{true}}
 # insert default α and β arguments
 function tensorcontract!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjFlag,
+        B, pB::Index2Tuple, conjB::ConjFlag,
         pAB::Index2Tuple
     )
     return tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, One(), Zero())
@@ -147,8 +149,8 @@ end
 # insert default backend
 function tensorcontract!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjFlag,
+        B, pB::Index2Tuple, conjB::ConjFlag,
         pAB::Index2Tuple,
         α::Number, β::Number
     )
@@ -157,8 +159,8 @@ end
 # insert default allocator
 function tensorcontract!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjFlag,
+        B, pB::Index2Tuple, conjB::ConjFlag,
         pAB::Index2Tuple,
         α::Number, β::Number, backend
     )
@@ -192,6 +194,20 @@ function tensorcontract!(
         TB = typeof(B)
         throw(ArgumentError("Unknown backend $backend for tensorcontract! and tensor types $TC, $TA and $TB"))
     end
+end
+
+# `@tensor` emits the conjugation flags as `Val(true)` or `Val(false)`, such that methods can
+# select the combination by dispatch. Implementations that only accept `Bool` flags are
+# reached through this conversion.
+function tensorcontract!(
+        C,
+        A, pA::Index2Tuple, ::Val{conjA},
+        B, pB::Index2Tuple, ::Val{conjB},
+        pAB::Index2Tuple,
+        α::Number, β::Number,
+        backend, allocator
+    ) where {conjA, conjB}
+    return tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator)
 end
 
 """
