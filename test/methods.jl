@@ -253,7 +253,7 @@ end
     end
 end
 
-@testset "dense contraction defaults" begin
+@testset "contraction defaults" begin
     A = randn(ComplexF64, 3, 2)
     B = randn(ComplexF64, 2, 4)
     C = fill(ComplexF64(NaN), 3, 4)

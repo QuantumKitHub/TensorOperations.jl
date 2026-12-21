@@ -152,6 +152,7 @@ function tensorcontract!(
         pAB::Index2Tuple,
         α::Number, β::Number
     )
+    Base.@constprop :none
     return tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, DefaultBackend())
 end
 # insert default allocator
@@ -174,6 +175,7 @@ function tensorcontract!(
         α::Number, β::Number,
         backend, allocator
     )
+    Base.@constprop :none
     if backend isa DefaultBackend
         newbackend = select_backend(tensorcontract!, C, A, B)
         return tensorcontract!(

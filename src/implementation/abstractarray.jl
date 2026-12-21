@@ -54,21 +54,6 @@ _isstridedordiag(A::AbstractArray) = isstrided(A) || isa(A, Diagonal)
 _stridedordiag(A::AbstractArray) = StridedView(A)
 _stridedordiag(A::Diagonal) = A
 
-# Resolve both defaults here to avoid inferring the forwarding methods for each
-# coefficient pair. Keep the generic dispatch path for user-defined arrays and scalars.
-function tensorcontract!(
-        C::Array{<:BlasFloat},
-        A::Array{<:BlasFloat}, pA::Index2Tuple, conjA::Bool,
-        B::Array{<:BlasFloat}, pB::Index2Tuple, conjB::Bool,
-        pAB::Index2Tuple,
-        α::Union{One, Zero, BlasFloat}, β::Union{One, Zero, BlasFloat}
-    )
-    # Backend selection depends on the array types, not the index or coefficient values.
-    Base.@constprop :none
-    backend = select_backend(tensorcontract!, C, A, B)
-    return tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, DefaultAllocator())
-end
-
 # ------------------------------------------------------------------------------------------
 # Argument Checking: can be used by backends to check the validity of the arguments
 # ------------------------------------------------------------------------------------------
