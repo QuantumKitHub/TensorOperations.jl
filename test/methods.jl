@@ -253,6 +253,21 @@ end
     end
 end
 
+@testset "dense contraction defaults" begin
+    A = randn(ComplexF64, 3, 2)
+    B = randn(ComplexF64, 2, 4)
+    C = fill(ComplexF64(NaN), 3, 4)
+    p = ((1,), (2,))
+    q = ((1, 2), ())
+    @test (@inferred tensorcontract!(C, A, p, false, B, p, false, q)) === C
+    @test C ≈ A * B
+
+    α, β = 0.5im, -0.25
+    ref = α * conj.(A) * B + β * C
+    @test (@inferred tensorcontract!(C, A, p, true, B, p, false, q, α, β)) === C
+    @test C ≈ ref
+end
+
 # β = 0 must act as a strong zero: uninitialized output must not leak NaNs
 #-------------------------------------------------------------------------
 @testset "strong zero β with Diagonal ($T)" for T in (Float64, ComplexF64)
