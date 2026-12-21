@@ -105,15 +105,18 @@ end
         return C
     end
 
-    # Keep validation before scalar conversion, even when both can throw.
-    _check_blas_contract(C, A, pA, B, pB, pAB)
+    # Validate before a potentially throwing conversion. Share the checks
+    # across coefficient types on this path.
+    @noinline _check_blas_contract(C, A, pA, B, pB, pAB)
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
     _blas_contract_setup!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
     return C
 end
 
-@noinline function _blas_contract_checked!(
+# On the dense path the coefficients already have type T. Keep validation
+# and setup together so small products need only one call from the wrapper.
+function _blas_contract_checked!(
         C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator
     )
     @inline _check_blas_contract(C, A, pA, B, pB, pAB)
@@ -121,7 +124,7 @@ end
     return nothing
 end
 
-@noinline function _check_blas_contract(C, A, pA, B, pB, pAB)
+function _check_blas_contract(C, A, pA, B, pB, pAB)
     argcheck_tensorcontract(C, A, pA, B, pB, pAB)
     dimcheck_tensorcontract(C, A, pA, B, pB, pAB)
 
@@ -130,7 +133,7 @@ end
     return nothing
 end
 
-@noinline function _blas_contract_setup!(
+function _blas_contract_setup!(
         C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator
     )
     pAB′ = linearize(pAB)

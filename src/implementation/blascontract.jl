@@ -57,7 +57,7 @@ end
 
 # The temporary depends on this input alone. Share this path between A and B
 # and across the ranks and conjugation modes of the other input.
-@noinline function _pack_blas_input(::Type{T}, A, pA, backend, allocator) where {T}
+function _pack_blas_input(::Type{T}, A, pA, backend, allocator) where {T}
     tmp = tensoralloc_add(T, A, pA, false, Val(true), allocator)
     packed = tensoradd!(SV(tmp), A, pA, false, One(), Zero(), backend, allocator)
     # The view keeps the storage alive. Returning the default Array as well
