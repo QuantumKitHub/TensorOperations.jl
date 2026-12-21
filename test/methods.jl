@@ -393,3 +393,27 @@ end
     @test_throws IndexError tensorcontract!(C, A, p, false, B, p, false, ((1, 1), ()), α, β, backend)
     @test_throws DimensionMismatch tensorcontract!(A, A, p, false, B, p, false, q, α, β, backend)
 end
+
+@testset "BLAS input permutations and temporary storage" begin
+    for alloc in (DefaultAllocator(), BufferAllocator(; sizehint = 8192), ManualAllocator())
+        A = randn(ComplexF64, 2, 4, 3)
+        B = randn(ComplexF64, 5, 4, 2)
+        C = randn(ComplexF64, 2, 5, 3, 2)
+        pA, pB, pC = ((1, 3), (2,)), ((2,), (1, 3)), ((1, 3, 2, 4), ())
+        X = reshape(permutedims(A, (1, 3, 2)), 6, 4)
+        Y = reshape(permutedims(B, (2, 1, 3)), 4, 10)
+        for ca in (false, true), cb in (false, true)
+            Z = (ca ? conj.(X) : X) * (cb ? conj.(Y) : Y)
+            expected = permutedims(reshape(Z, 2, 3, 5, 2), (1, 3, 2, 4))
+            old = copy(C)
+            @test tensorcontract!(
+                C, A, pA, ca, B, pB, cb, pC, 0.5 + 0.25im, -0.5 + 0.0im,
+                StridedBLAS(), alloc
+            ) === C
+            @test C ≈ (0.5 + 0.25im) * expected - 0.5 * old
+            if alloc isa BufferAllocator
+                @test alloc.offset == 0
+            end
+        end
+    end
+end
