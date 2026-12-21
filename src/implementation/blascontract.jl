@@ -14,11 +14,8 @@ function blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
         map(n -> ifelse(n > N₁, n - N₁, n + N₂), pAB)
     end
     cp = allocator_checkpoint!(allocator)
-    # Reuse the suitability checks when preparing the three BLAS operands.
     cost, plan = _blas_plan(C, A, pA, B, pB, pAB)
-    # For scalar and vector results, keep a direct call to mul! when all three
-    # operands are usable as-is. An empty operand can make cost zero even
-    # when it needs packing, so test the actual layout flags.
+    # Empty operands may need packing even when the cost is zero.
     if ndims(C) <= 1 && ndims(A) <= 2 && ndims(B) <= 2 && plan.a && plan.b && plan.c
         mul!(_blas_matrix(C, plan.ipAB), _blas_matrix(A, pA), _blas_matrix(B, pB), α, β)
         allocator_reset!(allocator, cp)
@@ -55,21 +52,17 @@ function blas_contract!(
     return C
 end
 
-# The temporary depends on this input alone. Share this path between A and B
-# and across the ranks and conjugation modes of the other input.
+# Share packing code across contractions that differ only in the other input.
 function _pack_blas_input(::Type{T}, A, pA, backend, allocator) where {T}
     tmp = tensoralloc_add(T, A, pA, false, Val(true), allocator)
     packed = tensoradd!(SV(tmp), A, pA, false, One(), Zero(), backend, allocator)
-    # The view keeps the storage alive. Returning the default Array as well
-    # would force its wrapper to escape. Other allocators need the handle.
+    # The view keeps storage alive. Returning the default Array would make it escape.
     handle = allocator isa DefaultAllocator && tmp isa Array ? nothing : tmp
     return _blas_matrix(packed, trivialpermutation(pA)), handle
 end
 
-# implement necessary permutations - each input is made BLAS-contractable and reshaped into a
-# matrix in a separate step within each branch, to avoid boxing/type instabilities from
-# returning a union of the input and its permuted copy; as the subsequent steps only receive
-# matrices, they no longer depend on the number of indices of the inputs
+# Pass each matrix directly to the next step to avoid a union of packed and
+# unpacked views and drop the original input rank from later specializations.
 function _blas_contract!(C, A, pA, B, pB, pAB, plan, α, β, backend, allocator)
     if plan.a
         return _blas_contract_B!(C, _blas_matrix(A, pA), B, pB, pAB, plan, α, β, backend, allocator)

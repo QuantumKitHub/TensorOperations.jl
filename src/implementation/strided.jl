@@ -13,9 +13,8 @@ select_backend(::typeof(tensorcontract!), C::StridedViewOrDiagonal, A::StridedVi
 #-------------------------------------------------------------------------------------------
 const SV = StridedView
 
-# With prebuilt views only the conjugation branch and the kernel call remain.
-# Let the inliner handle that case. Share view construction across coefficient
-# types otherwise. Return C here to avoid passing view descriptors back by value.
+# Normalize coefficients in the wrappers so the helpers share compiled code.
+# Return C here to avoid copying view descriptors back from the helpers.
 @inline function tensoradd!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
@@ -24,7 +23,6 @@ const SV = StridedView
     )
     @nospecialize backend allocator
 
-    # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
     _strided_add!(C, A, pA, conjA, α′, β′)
@@ -34,7 +32,7 @@ end
 function _strided_add!(C, A, pA, conjA, α, β)
     p = linearize(pA)
 
-    # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
+    # Branch on conjugation so each kernel call sees a concrete view type.
     if conjA
         stridedtensoradd!(SV(C), conj(SV(A)), p, α, β)
     else
@@ -52,7 +50,6 @@ end
     )
     @nospecialize backend allocator
 
-    # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
     _strided_trace!(C, A, p, q, conjA, α′, β′)
@@ -62,7 +59,6 @@ end
 function _strided_trace!(C, A, p, q, conjA, α, β)
     p′ = linearize(p)
 
-    # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
     if conjA
         stridedtensortrace!(SV(C), conj(SV(A)), p′, q, α, β)
     else
@@ -96,6 +92,9 @@ end
         α::Number, β::Number,
         backend::StridedBLAS, allocator = DefaultAllocator()
     )
+    # Avoid redundant constant propagation during inference.
+    # Inlining still exposes the coefficients to the optimizer.
+    # See JuliaLang/julia#65912.
     Base.@constprop :none
     if _blas_matrix_coefficients(C, A, B, α, β)
         T = eltype(C)
@@ -105,8 +104,7 @@ end
         return C
     end
 
-    # Validate before a potentially throwing conversion. Share the checks
-    # across coefficient types on this path.
+    # Share checks across coefficient types and preserve the order of errors.
     @noinline _check_blas_contract(C, A, pA, B, pB, pAB)
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
@@ -114,8 +112,7 @@ end
     return C
 end
 
-# On the dense path the coefficients already have type T. Keep validation
-# and setup together so small products need only one call from the wrapper.
+# Keep validation and setup in one call for small dense products.
 function _blas_contract_checked!(
         C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator
     )
@@ -138,7 +135,6 @@ function _blas_contract_setup!(
     )
     pAB′ = linearize(pAB)
 
-    # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
     if conjA && conjB
         blas_contract!(SV(C), conj(SV(A)), pA, conj(SV(B)), pB, pAB′, α, β, backend, allocator)
     elseif conjA
@@ -162,7 +158,6 @@ end
     )
     @nospecialize backend allocator
 
-    # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
     _strided_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′)
@@ -172,7 +167,6 @@ end
 function _strided_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β)
     pAB′ = linearize(pAB)
 
-    # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
     if conjA && conjB
         stridedtensorcontract!(SV(C), conj(SV(A)), pA, conj(SV(B)), pB, pAB′, α, β)
     elseif conjA
