@@ -65,12 +65,12 @@ function insertcontractiontrees!(
     if isexpr(ex, :call)
         args = ex.args
         nargs = length(args)
-        if ex.args[1] == :*
-            depth′ = depth + 1
-        elseif ex.args[1] == :tensorscalar
-            depth′ = 0
+        depth′ = if args[1] == :*
+            depth + 1
+        elseif args[1] == :tensorscalar
+            0
         else
-            depth′ = depth
+            depth
         end
         ex = Expr(
             :call, args[1],
@@ -92,12 +92,12 @@ function insertcontractiontrees!(
             return ex
         end
     end
-    args = ex.args[2:end]
-    network = map(getindices, args)
+    factors = ex.args[2:end]
+    network = map(getindices, factors)
     # the index labels have already been verified by `verifyindices`, such that every label
     # appears at most twice within this term
     tree = treebuilder(network)
-    treeex = treesorter(args, tree, depth)
+    treeex = treesorter(factors, tree, depth)
 
     if isnothing(costcheck)
         return treeex # early return
