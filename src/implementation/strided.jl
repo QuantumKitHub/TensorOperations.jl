@@ -13,7 +13,9 @@ select_backend(::typeof(tensorcontract!), C::StridedViewOrDiagonal, A::StridedVi
 #-------------------------------------------------------------------------------------------
 const SV = StridedView
 
-# Keep setup out of line so coefficient types can share compiled code.
+# With prebuilt views only the conjugation branch and the kernel call remain.
+# Let the inliner handle that case. Share view construction across coefficient
+# types otherwise. Return C here to avoid passing view descriptors back by value.
 @inline function tensoradd!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
@@ -25,10 +27,11 @@ const SV = StridedView
     # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
-    return _strided_add!(C, A, pA, conjA, α′, β′)
+    _strided_add!(C, A, pA, conjA, α′, β′)
+    return C
 end
 
-@noinline function _strided_add!(C, A, pA, conjA, α, β)
+function _strided_add!(C, A, pA, conjA, α, β)
     p = linearize(pA)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
@@ -38,7 +41,7 @@ end
         stridedtensoradd!(SV(C), SV(A), p, α, β)
     end
 
-    return C
+    return nothing
 end
 
 @inline function tensortrace!(
@@ -52,10 +55,11 @@ end
     # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
-    return _strided_trace!(C, A, p, q, conjA, α′, β′)
+    _strided_trace!(C, A, p, q, conjA, α′, β′)
+    return C
 end
 
-@noinline function _strided_trace!(C, A, p, q, conjA, α, β)
+function _strided_trace!(C, A, p, q, conjA, α, β)
     p′ = linearize(p)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
@@ -65,7 +69,23 @@ end
         stridedtensortrace!(SV(C), SV(A), p′, q, α, β)
     end
 
-    return C
+    return nothing
+end
+
+# Fold One and Zero before validation only when conversion cannot fail.
+_blas_matrix_coefficients(C, A, B, α, β) = false
+function _blas_matrix_coefficients(
+        C::Matrix{T}, A::Matrix{T}, B::Matrix{T},
+        α::Union{T, One, Zero}, β::Union{T, One, Zero}
+    ) where {T <: BlasFloat}
+    return isconcretetype(T)
+end
+
+function _blas_matrix_coefficients(
+        C::Vector{T}, A::Vector{T}, B::Matrix{T},
+        α::Union{T, One, Zero}, β::Union{T, One, Zero}
+    ) where {T <: BlasFloat}
+    return isconcretetype(T)
 end
 
 @inline function tensorcontract!(
@@ -76,25 +96,43 @@ end
         α::Number, β::Number,
         backend::StridedBLAS, allocator = DefaultAllocator()
     )
+    Base.@constprop :none
+    if _blas_matrix_coefficients(C, A, B, α, β)
+        T = eltype(C)
+        α′ = convert(T, α)
+        β′ = convert(T, β)
+        _blas_contract_checked!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
+        return C
+    end
+
+    # Keep validation before scalar conversion, even when both can throw.
+    _check_blas_contract(C, A, pA, B, pB, pAB)
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
-    return _blas_contract_checked!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
+    _blas_contract_setup!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
+    return C
 end
 
 @noinline function _blas_contract_checked!(
-        C::AbstractArray,
-        A::AbstractArray, pA::Index2Tuple, conjA::Bool,
-        B::AbstractArray, pB::Index2Tuple, conjB::Bool,
-        pAB::Index2Tuple,
-        α::Number, β::Number,
-        backend::StridedBLAS, allocator
+        C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator
     )
+    @inline _check_blas_contract(C, A, pA, B, pB, pAB)
+    @inline _blas_contract_setup!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator)
+    return nothing
+end
+
+@noinline function _check_blas_contract(C, A, pA, B, pB, pAB)
     argcheck_tensorcontract(C, A, pA, B, pB, pAB)
     dimcheck_tensorcontract(C, A, pA, B, pB, pAB)
 
     (Base.mightalias(C, A) || Base.mightalias(C, B)) &&
         throw(ArgumentError("output tensor must not be aliased with input tensor"))
+    return nothing
+end
 
+@noinline function _blas_contract_setup!(
+        C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator
+    )
     pAB′ = linearize(pAB)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
@@ -108,7 +146,7 @@ end
         blas_contract!(SV(C), SV(A), pA, SV(B), pB, pAB′, α, β, backend, allocator)
     end
 
-    return C
+    return nothing
 end
 
 @inline function tensorcontract!(
@@ -124,10 +162,11 @@ end
     # standardize input types for compilation time
     α′ = standardize_scalartype(C, α)
     β′ = standardize_scalartype(C, β)
-    return _strided_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′)
+    _strided_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′)
+    return C
 end
 
-@noinline function _strided_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β)
+function _strided_contract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β)
     pAB′ = linearize(pAB)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
@@ -141,7 +180,7 @@ end
         stridedtensorcontract!(SV(C), SV(A), pA, SV(B), pB, pAB′, α, β)
     end
 
-    return C
+    return nothing
 end
 
 #-------------------------------------------------------------------------------------------
