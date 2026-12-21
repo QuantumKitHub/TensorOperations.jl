@@ -63,6 +63,8 @@ function tensorcontract!(
         pAB::Index2Tuple,
         α::Union{One, Zero, BlasFloat}, β::Union{One, Zero, BlasFloat}
     )
+    # Backend selection depends on the array types, not the index or coefficient values.
+    Base.@constprop :none
     backend = select_backend(tensorcontract!, C, A, B)
     return tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, DefaultAllocator())
 end
