@@ -74,15 +74,18 @@ Run [`tensoradd!`](@ref) and [`tensoralloc_add`](@ref) for scalar type `T` and o
 using `backend` and `allocator`, so that their specializations are precompiled.
 """
 function precompile_tensoradd(
-        T, N, backend = DefaultBackend(), allocator = DefaultAllocator()
+        T, N, backend = DefaultBackend(), allocator = DefaultAllocator();
+        flags = (IdentityFlag(),)
     )
     C = precompile_maketensor(T, N)
     A = precompile_maketensor(T, N)
     pA = (ntuple(identity, N), ())
 
-    tensoradd!(C, A, pA, false, One(), Zero(), backend, allocator)
-    tensoradd!(C, A, pA, false, one(T), Zero(), backend, allocator)
-    tensoradd!(C, A, pA, false, one(T), zero(T), backend, allocator)
+    for flag in flags
+        tensoradd!(C, A, pA, flag, One(), Zero(), backend, allocator)
+        tensoradd!(C, A, pA, flag, one(T), Zero(), backend, allocator)
+        tensoradd!(C, A, pA, flag, one(T), zero(T), backend, allocator)
+    end
 
     tensoralloc_add(T, A, pA, false, Val(true), allocator)
     tensoralloc_add(T, A, pA, false, Val(false), allocator)
@@ -96,16 +99,19 @@ Run [`tensortrace!`](@ref) for scalar type `T`, output rank `N1`, and `N2` trace
 using `backend` and `allocator`, so that their specializations are precompiled.
 """
 function precompile_tensortrace(
-        T, (N1, N2), backend = DefaultBackend(), allocator = DefaultAllocator()
+        T, (N1, N2), backend = DefaultBackend(), allocator = DefaultAllocator();
+        flags = (IdentityFlag(),)
     )
     C = precompile_maketensor(T, N1)
     A = precompile_maketensor(T, N1 + 2N2)
     p = (ntuple(identity, N1), ())
     q = (ntuple(i -> N1 + i, N2), ntuple(i -> N1 + N2 + i, N2))
 
-    tensortrace!(C, A, p, q, false, One(), Zero(), backend, allocator)
-    tensortrace!(C, A, p, q, false, one(T), Zero(), backend, allocator)
-    tensortrace!(C, A, p, q, false, one(T), zero(T), backend, allocator)
+    for flag in flags
+        tensortrace!(C, A, p, q, flag, One(), Zero(), backend, allocator)
+        tensortrace!(C, A, p, q, flag, one(T), Zero(), backend, allocator)
+        tensortrace!(C, A, p, q, flag, one(T), zero(T), backend, allocator)
+    end
 
     # allocation re-uses tensoralloc_add
     return nothing
@@ -119,7 +125,8 @@ and `N3` free output indices on the two inputs and `N2` contracted indices, usin
 `allocator`, so that their specializations are precompiled.
 """
 function precompile_tensorcontract(
-        T, (N1, N2, N3), backend = DefaultBackend(), allocator = DefaultAllocator()
+        T, (N1, N2, N3), backend = DefaultBackend(), allocator = DefaultAllocator();
+        flags = ((IdentityFlag(), IdentityFlag()),)
     )
     NA = N1 + N2
     NB = N2 + N3
@@ -131,9 +138,11 @@ function precompile_tensorcontract(
     pB = (ntuple(identity, N2), ntuple(i -> N2 + i, N3))
     pAB = (ntuple(identity, NC), ())
 
-    tensorcontract!(C, A, pA, false, B, pB, false, pAB, One(), Zero(), backend, allocator)
-    tensorcontract!(C, A, pA, false, B, pB, false, pAB, one(T), Zero(), backend, allocator)
-    tensorcontract!(C, A, pA, false, B, pB, false, pAB, one(T), zero(T), backend, allocator)
+    for (flagA, flagB) in flags
+        tensorcontract!(C, A, pA, flagA, B, pB, flagB, pAB, One(), Zero(), backend, allocator)
+        tensorcontract!(C, A, pA, flagA, B, pB, flagB, pAB, one(T), Zero(), backend, allocator)
+        tensorcontract!(C, A, pA, flagA, B, pB, flagB, pAB, one(T), zero(T), backend, allocator)
+    end
 
     tensoralloc_contract(T, A, pA, false, B, pB, false, pAB, Val(true), allocator)
     tensoralloc_contract(T, A, pA, false, B, pB, false, pAB, Val(false), allocator)
@@ -151,7 +160,16 @@ end
             end
             for N1 in 0:PRECOMPILE_CONTRACT_NDIMS[1], N2 in 0:PRECOMPILE_CONTRACT_NDIMS[2],
                     N3 in 0:PRECOMPILE_CONTRACT_NDIMS[1]
-                precompile_tensorcontract(T, (N1, N2, N3))
+                if T <: Complex && (N1, N2, N3) == (1, 1, 1)
+                    # All four static flag combinations can occur in matrix multiplication.
+                    flags = (
+                        (IdentityFlag(), IdentityFlag()), (IdentityFlag(), ConjFlag()),
+                        (ConjFlag(), IdentityFlag()), (ConjFlag(), ConjFlag()),
+                    )
+                    precompile_tensorcontract(T, (N1, N2, N3); flags)
+                else
+                    precompile_tensorcontract(T, (N1, N2, N3))
+                end
             end
         end
     end

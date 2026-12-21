@@ -6,8 +6,8 @@
     tensoradd!(C, A, pA, conjA, α=1, β=1 [, backend, allocator])
 
 Compute `C = β * C + α * permutedims(opA(A), pA)`. The operation `opA` acts as `identity`
-if `conjA` equals `:N` and as `conj` if `conjA` equals `:C`. Optionally specify a backend
-implementation to use, and an allocator to be used if temporary tensor objects are needed.
+if `conjA` is `false` or `IdentityFlag()`, and as `conj` if it is `true` or
+`ConjFlag()`. Optionally specify a backend and an allocator for temporary tensor objects.
 
 
 !!! warning
@@ -17,13 +17,13 @@ See also [`tensoradd`](@ref).
 """
 function tensoradd! end
 # insert default α and β arguments
-function tensoradd!(C, A, pA::Index2Tuple, conjA::Bool)
+function tensoradd!(C, A, pA::Index2Tuple, conjA::ConjugationFlag)
     return tensoradd!(C, A, pA, conjA, One(), One())
 end
 # insert default backend
 function tensoradd!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number
     )
     return tensoradd!(C, A, pA, conjA, α, β, DefaultBackend())
@@ -31,7 +31,7 @@ end
 # insert default allocator
 function tensoradd!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number, backend
     )
     return tensoradd!(C, A, pA, conjA, α, β, backend, DefaultAllocator())
@@ -39,13 +39,18 @@ end
 # replace default backend with select_backend mechanism
 function tensoradd!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number,
         backend, allocator
     )
     if backend isa DefaultBackend
         newbackend = select_backend(tensoradd!, C, A)
-        return tensoradd!(C, A, pA, conjA, α, β, newbackend, allocator)
+        if conjA isa Bool || !(newbackend isa NoBackend)
+            return tensoradd!(C, A, pA, conjA, α, β, newbackend, allocator)
+        end
+    end
+    if !(conjA isa Bool)
+        return tensoradd!(C, A, pA, Bool(conjA), α, β, backend, allocator)
     elseif backend isa NoBackend
         # error for missing backend
         TC = typeof(C)
@@ -65,8 +70,8 @@ end
 Compute `C = β * C + α * permutedims(opA(A), (p, q))`, where `A` is partially traced,
 such that indices in `q[1]` are contracted with indices in `q[2]`, and the other indices
 are permuted according to `p`. The operation `opA` acts as `identity` if `conjA` equals
-`false` and as `conj` if `conjA` equals `true`. Optionally specify a backend implementation
-to use, and an allocator to be used if temporary tensor objects are needed.
+`false` or `IdentityFlag()`, and as `conj` for `true` or `ConjFlag()`. Optionally
+specify a backend and an allocator for temporary tensor objects.
 
 
 !!! warning
@@ -76,13 +81,13 @@ See also [`tensortrace`](@ref).
 """
 function tensortrace! end
 # insert default α and β arguments
-function tensortrace!(C, A, p::Index2Tuple, q::Index2Tuple, conjA::Bool)
+function tensortrace!(C, A, p::Index2Tuple, q::Index2Tuple, conjA::ConjugationFlag)
     return tensortrace!(C, A, p, q, conjA, One(), Zero())
 end
 # insert default backend
 function tensortrace!(
         C,
-        A, p::Index2Tuple, q::Index2Tuple, conjA::Bool,
+        A, p::Index2Tuple, q::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number
     )
     return tensortrace!(C, A, p, q, conjA, α, β, DefaultBackend())
@@ -90,7 +95,7 @@ end
 # insert default allocator
 function tensortrace!(
         C,
-        A, p::Index2Tuple, q::Index2Tuple, conjA::Bool,
+        A, p::Index2Tuple, q::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number, backend
     )
     return tensortrace!(C, A, p, q, conjA, α, β, backend, DefaultAllocator())
@@ -98,13 +103,18 @@ end
 # replace default backend with select_backend mechanism
 function tensortrace!(
         C,
-        A, p::Index2Tuple, q::Index2Tuple, conjA::Bool,
+        A, p::Index2Tuple, q::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number,
         backend, allocator
     )
     if backend isa DefaultBackend
         newbackend = select_backend(tensortrace!, C, A)
-        return tensortrace!(C, A, p, q, conjA, α, β, newbackend, allocator)
+        if conjA isa Bool || !(newbackend isa NoBackend)
+            return tensortrace!(C, A, p, q, conjA, α, β, newbackend, allocator)
+        end
+    end
+    if !(conjA isa Bool)
+        return tensortrace!(C, A, p, q, Bool(conjA), α, β, backend, allocator)
     elseif backend isa NoBackend
         # error for missing backend
         TC = typeof(C)
@@ -126,7 +136,8 @@ intermediate temporary, where `A` and `B` are contracted such that the indices `
 `A` are contracted with indices `pB[1]` of `B`. The remaining indices `(pA[1]..., pB[2]...)`
 are then permuted according to `pAB`. The operation `opA` acts as `identity` if `conjA`
 equals `false` and as `conj` if `conjA` equals `true`; the operation `opB` is determined by
-`conjB` analogously. Optionally specify a backend implementation to use, and an allocator
+`conjB` analogously. The flags can also be given as `IdentityFlag()` or `ConjFlag()`,
+respectively. Optionally specify a backend implementation to use, and an allocator
 to be used if temporary tensor objects are needed.
 
 !!! warning 
@@ -138,8 +149,8 @@ function tensorcontract! end
 # insert default α and β arguments
 function tensorcontract!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple
     )
     return tensorcontract!(C, A, pA, conjA, B, pB, conjB, pAB, One(), Zero())
@@ -147,8 +158,8 @@ end
 # insert default backend
 function tensorcontract!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number
     )
@@ -157,8 +168,8 @@ end
 # insert default allocator
 function tensorcontract!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number, backend
     )
@@ -168,16 +179,24 @@ end
 # replace default backend with select_backend mechanism
 function tensorcontract!(
         C,
-        A, pA::Index2Tuple, conjA::Bool,
-        B, pB::Index2Tuple, conjB::Bool,
+        A, pA::Index2Tuple, conjA::ConjugationFlag,
+        B, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number,
         backend, allocator
     )
+    runtime_flags = conjA isa Bool && conjB isa Bool
     if backend isa DefaultBackend
         newbackend = select_backend(tensorcontract!, C, A, B)
+        if runtime_flags || !(newbackend isa NoBackend)
+            return tensorcontract!(
+                C, A, pA, conjA, B, pB, conjB, pAB, α, β, newbackend, allocator
+            )
+        end
+    end
+    if !runtime_flags
         return tensorcontract!(
-            C, A, pA, conjA, B, pB, conjB, pAB, α, β, newbackend, allocator
+            C, A, pA, Bool(conjA), B, pB, Bool(conjB), pAB, α, β, backend, allocator
         )
     elseif backend isa NoBackend
         # error for missing backend

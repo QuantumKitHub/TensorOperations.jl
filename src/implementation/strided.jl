@@ -14,7 +14,7 @@ select_backend(::typeof(tensorcontract!), C::StridedViewOrDiagonal, A::StridedVi
 const SV = StridedView
 function tensoradd!(
         C::AbstractArray,
-        A::AbstractArray, pA::Index2Tuple, conjA::Bool,
+        A::AbstractArray, pA::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number,
         backend::StridedBackend, allocator = DefaultAllocator()
     )
@@ -26,7 +26,7 @@ function tensoradd!(
     p = linearize(pA)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
-    if conjA
+    if Bool(conjA)
         stridedtensoradd!(SV(C), conj(SV(A)), p, α′, β′)
     else
         stridedtensoradd!(SV(C), SV(A), p, α′, β′)
@@ -37,7 +37,7 @@ end
 
 function tensortrace!(
         C::AbstractArray,
-        A::AbstractArray, p::Index2Tuple, q::Index2Tuple, conjA::Bool,
+        A::AbstractArray, p::Index2Tuple, q::Index2Tuple, conjA::ConjugationFlag,
         α::Number, β::Number,
         backend::StridedBackend, allocator = DefaultAllocator()
     )
@@ -49,7 +49,7 @@ function tensortrace!(
     p′ = linearize(p)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
-    if conjA
+    if Bool(conjA)
         stridedtensortrace!(SV(C), conj(SV(A)), p′, q, α′, β′)
     else
         stridedtensortrace!(SV(C), SV(A), p′, q, α′, β′)
@@ -58,10 +58,31 @@ function tensortrace!(
     return C
 end
 
+@inline function tensorcontract!(
+        C::AbstractArray,
+        A::AbstractArray, pA::Index2Tuple, conjA::ConjugationFlag,
+        B::AbstractArray, pB::Index2Tuple, conjB::ConjugationFlag,
+        pAB::Index2Tuple,
+        α::Number, β::Number,
+        backend::StridedBLAS, allocator = DefaultAllocator()
+    )
+    if Bool(conjA)
+        if Bool(conjB)
+            return tensorcontract!(C, A, pA, ConjFlag(), B, pB, ConjFlag(), pAB, α, β, backend, allocator)
+        else
+            return tensorcontract!(C, A, pA, ConjFlag(), B, pB, IdentityFlag(), pAB, α, β, backend, allocator)
+        end
+    elseif Bool(conjB)
+        return tensorcontract!(C, A, pA, IdentityFlag(), B, pB, ConjFlag(), pAB, α, β, backend, allocator)
+    else
+        return tensorcontract!(C, A, pA, IdentityFlag(), B, pB, IdentityFlag(), pAB, α, β, backend, allocator)
+    end
+end
+
 function tensorcontract!(
         C::AbstractArray,
-        A::AbstractArray, pA::Index2Tuple, conjA::Bool,
-        B::AbstractArray, pB::Index2Tuple, conjB::Bool,
+        A::AbstractArray, pA::Index2Tuple, conjA::Union{IdentityFlag, ConjFlag},
+        B::AbstractArray, pB::Index2Tuple, conjB::Union{IdentityFlag, ConjFlag},
         pAB::Index2Tuple,
         α::Number, β::Number,
         backend::StridedBLAS, allocator = DefaultAllocator()
@@ -78,11 +99,11 @@ function tensorcontract!(
     pAB′ = linearize(pAB)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
-    if conjA && conjB
+    if Bool(conjA) && Bool(conjB)
         blas_contract!(SV(C), conj(SV(A)), pA, conj(SV(B)), pB, pAB′, α′, β′, backend, allocator)
-    elseif conjA
+    elseif Bool(conjA)
         blas_contract!(SV(C), conj(SV(A)), pA, SV(B), pB, pAB′, α′, β′, backend, allocator)
-    elseif conjB
+    elseif Bool(conjB)
         blas_contract!(SV(C), SV(A), pA, conj(SV(B)), pB, pAB′, α′, β′, backend, allocator)
     else
         blas_contract!(SV(C), SV(A), pA, SV(B), pB, pAB′, α′, β′, backend, allocator)
@@ -93,8 +114,8 @@ end
 
 function tensorcontract!(
         C::AbstractArray,
-        A::AbstractArray, pA::Index2Tuple, conjA::Bool,
-        B::AbstractArray, pB::Index2Tuple, conjB::Bool,
+        A::AbstractArray, pA::Index2Tuple, conjA::ConjugationFlag,
+        B::AbstractArray, pB::Index2Tuple, conjB::ConjugationFlag,
         pAB::Index2Tuple,
         α::Number, β::Number,
         backend::StridedNative, allocator = DefaultAllocator()
@@ -107,11 +128,11 @@ function tensorcontract!(
     pAB′ = linearize(pAB)
 
     # resolve conj flags and absorb into StridedView constructor to avoid type instabilities later on
-    if conjA && conjB
+    if Bool(conjA) && Bool(conjB)
         stridedtensorcontract!(SV(C), conj(SV(A)), pA, conj(SV(B)), pB, pAB′, α′, β′)
-    elseif conjA
+    elseif Bool(conjA)
         stridedtensorcontract!(SV(C), conj(SV(A)), pA, SV(B), pB, pAB′, α′, β′)
-    elseif conjB
+    elseif Bool(conjB)
         stridedtensorcontract!(SV(C), SV(A), pA, conj(SV(B)), pB, pAB′, α′, β′)
     else
         stridedtensorcontract!(SV(C), SV(A), pA, SV(B), pB, pAB′, α′, β′)
