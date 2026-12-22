@@ -50,10 +50,10 @@ is_ci = get(ENV, "CI", "false") == "true"
         hΔB = rand(T₂, (4, 2, 3))
         hΔC = rand(T, (5, 2, 3, 3))
 
-        dA = adapt(AT, hA) 
+        dA = adapt(AT, hA)
         dB = adapt(AT, hB)
         dC = adapt(AT, hC)
-        dΔA = adapt(AT, hΔA) 
+        dΔA = adapt(AT, hΔA)
         dΔB = adapt(AT, hΔB)
         dΔC = adapt(AT, hΔC)
 
@@ -79,10 +79,10 @@ end
         hΔA = rand(T₁, (2, 3, 4, 2, 1))
         hC = rand(T₂, size.(Ref(hA), pA[1]))
         hΔC = rand(T₂, size.(Ref(hΔA), pA[1]))
-        
-        dA = adapt(AT, hA) 
+
+        dA = adapt(AT, hA)
         dC = adapt(AT, hC)
-        dΔA = adapt(AT, hΔA) 
+        dΔA = adapt(AT, hΔA)
         dΔC = adapt(AT, hΔC)
 
         α = randn(T)
@@ -131,7 +131,7 @@ end
     fill!(hΔC, rand(T))
     dC = adapt(AT, hC)
     dΔC = adapt(AT, hΔC)
-    
+
     Enzyme.autodiff(Reverse, tensorscalar, Duplicated(hC, hΔC))
     Enzyme.autodiff(Reverse, tensorscalar, Duplicated(dC, dΔC))
     @test hΔC ≈ collect(dΔC)
