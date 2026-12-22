@@ -87,10 +87,10 @@ function tensorparser(tensorexpr, kwargs...)
                 throw(ArgumentError("Invalid use of `costcheck`, should be `costcheck=warn` or `costcheck=cache`"))
             parser.contractioncostcheck = val
         elseif name == :opt
-            if val isa Bool && val
-                optdict = optdata(tensorexpr)
+            optdict = if val isa Bool && val
+                optdata(tensorexpr)
             elseif val isa Expr
-                optdict = optdata(val, tensorexpr)
+                optdata(val, tensorexpr)
             else
                 throw(ArgumentError("Invalid use of `opt`, should be `opt=true` or `opt=OptExpr`"))
             end
@@ -158,14 +158,8 @@ the optimal contraction order and associated (asymptotic) cost can be obtained u
 `@optimalcontractiontree`.
 """
 macro tensoropt(expressions...)
-    if length(expressions) == 1
-        ex = expressions[1]
-        optdict = optdata(ex)
-    elseif length(expressions) == 2
-        optex = expressions[1]
-        ex = expressions[2]
-        optdict = optdata(optex, ex)
-    end
+    optdict = optdata(expressions...)
+    ex = expressions[end]
 
     parser = TensorParser()
     parser.contractiontreebuilder = network -> optimaltree(network, optdict)[1]
@@ -179,14 +173,8 @@ end
 Similar to [`@tensoropt`](@ref), but prints information details regarding the optimization process to the standard output.
 """
 macro tensoropt_verbose(expressions...)
-    if length(expressions) == 1
-        ex = expressions[1]
-        optdict = optdata(ex)
-    elseif length(expressions) == 2
-        optex = expressions[1]
-        ex = expressions[2]
-        optdict = optdata(optex, ex)
-    end
+    optdict = optdata(expressions...)
+    ex = expressions[end]
 
     parser = TensorParser()
     parser.contractiontreebuilder = network -> optimaltree(network, optdict; verbose = true)[1]
@@ -194,18 +182,9 @@ macro tensoropt_verbose(expressions...)
 end
 
 macro optimalcontractiontree(expressions...)
-    if length(expressions) == 1
-        ex = expressions[1]
-        optdict = optdata(ex)
-    elseif length(expressions) == 2
-        optex = expressions[1]
-        ex = expressions[2]
-        optdict = optdata(optex, ex)
-    end
-
-    if isassignment(ex) || isdefinition(ex)
-        ex = getrhs(ex)
-    end
+    optdict = optdata(expressions...)
+    expr = expressions[end]
+    ex = isassignment(expr) || isdefinition(expr) ? getrhs(expr) : expr
     if !(ex.head == :call && ex.args[1] == :*)
         error("cannot compute optimal contraction tree for this expression")
     end
