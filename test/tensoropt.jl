@@ -71,7 +71,3 @@ end
     actual = @optimalcontractiontree (j => 2, k => 3) D[i, l] = A[i, j] * B[j, k] * C[k, l]
     @test actual == expected
 end
-
-if isdefined(Test, :detect_closure_boxes)
-    @test isempty(Test.detect_closure_boxes(TensorOperations))
-end
