@@ -15,7 +15,7 @@ const SV = StridedView
 
 # Normalize coefficients in the wrappers so the helpers share compiled code.
 # Return C here to avoid copying view descriptors back from the helpers.
-@inline function tensoradd!(
+function tensoradd!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
         α::Number, β::Number,
@@ -42,7 +42,7 @@ function _strided_add!(C, A, pA, conjA, α, β)
     return nothing
 end
 
-@inline function tensortrace!(
+function tensortrace!(
         C::AbstractArray,
         A::AbstractArray, p::Index2Tuple, q::Index2Tuple, conjA::Bool,
         α::Number, β::Number,
@@ -68,23 +68,14 @@ function _strided_trace!(C, A, p, q, conjA, α, β)
     return nothing
 end
 
-# Fold One and Zero before validation only when conversion cannot fail.
-_blas_matrix_coefficients(C, A, B, α, β) = false
-function _blas_matrix_coefficients(
-        C::Matrix{T}, A::Matrix{T}, B::Matrix{T},
-        α::Union{T, One, Zero}, β::Union{T, One, Zero}
-    ) where {T <: BlasFloat}
-    return isconcretetype(T)
+# Fold singleton coefficients only for dense BLAS arrays, where conversion
+# cannot fail. This lets all ranks share the same code for assignment and accumulation.
+_blas_coefficient(C, α) = α
+function _blas_coefficient(::Array{T}, α::Union{One, Zero}) where {T <: BlasFloat}
+    return isconcretetype(T) ? convert(T, α) : α
 end
 
-function _blas_matrix_coefficients(
-        C::Vector{T}, A::Vector{T}, B::Matrix{T},
-        α::Union{T, One, Zero}, β::Union{T, One, Zero}
-    ) where {T <: BlasFloat}
-    return isconcretetype(T)
-end
-
-@inline function tensorcontract!(
+function tensorcontract!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
         B::AbstractArray, pB::Index2Tuple, conjB::Bool,
@@ -92,47 +83,24 @@ end
         α::Number, β::Number,
         backend::StridedBLAS, allocator = DefaultAllocator()
     )
-    # Avoid redundant constant propagation during inference.
-    # Inlining still exposes the coefficients to the optimizer.
-    # See JuliaLang/julia#65912.
-    Base.@constprop :none
-    if _blas_matrix_coefficients(C, A, B, α, β)
-        T = eltype(C)
-        α′ = convert(T, α)
-        β′ = convert(T, β)
-        _blas_contract_checked!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
-        return C
-    end
-
-    # Share checks across coefficient types and preserve the order of errors.
-    @noinline _check_blas_contract(C, A, pA, B, pB, pAB)
-    α′ = standardize_scalartype(C, α)
-    β′ = standardize_scalartype(C, β)
-    _blas_contract_setup!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
+    α′ = _blas_coefficient(C, α)
+    β′ = _blas_coefficient(C, β)
+    _blas_contract_checked!(C, A, pA, conjA, B, pB, conjB, pAB, α′, β′, backend, allocator)
     return C
 end
 
-# Keep validation and setup in one call for small dense products.
 function _blas_contract_checked!(
         C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator
     )
-    @inline _check_blas_contract(C, A, pA, B, pB, pAB)
-    @inline _blas_contract_setup!(C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator)
-    return nothing
-end
-
-function _check_blas_contract(C, A, pA, B, pB, pAB)
     argcheck_tensorcontract(C, A, pA, B, pB, pAB)
     dimcheck_tensorcontract(C, A, pA, B, pB, pAB)
 
     (Base.mightalias(C, A) || Base.mightalias(C, B)) &&
         throw(ArgumentError("output tensor must not be aliased with input tensor"))
-    return nothing
-end
 
-function _blas_contract_setup!(
-        C, A, pA, conjA, B, pB, conjB, pAB, α, β, backend, allocator
-    )
+    # Preserve validation order for conversions that may throw.
+    α = standardize_scalartype(C, α)
+    β = standardize_scalartype(C, β)
     pAB′ = linearize(pAB)
 
     if conjA && conjB
@@ -148,7 +116,7 @@ function _blas_contract_setup!(
     return nothing
 end
 
-@inline function tensorcontract!(
+function tensorcontract!(
         C::AbstractArray,
         A::AbstractArray, pA::Index2Tuple, conjA::Bool,
         B::AbstractArray, pB::Index2Tuple, conjB::Bool,
