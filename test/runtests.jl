@@ -73,6 +73,9 @@ end
 @testset "GPUArrays" verbose = true begin
     include("gpu.jl")
 end
+@testset "GPUArrays + Enzyme" verbose = true begin
+    include("gpu_enzyme.jl")
+end
 
 if !is_buildkite
     # note: Bumper should not be loaded before this point
