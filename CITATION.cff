@@ -13,8 +13,8 @@ authors:
   - family-names: Haegeman
     given-names: Jutho
     orcid: "https://orcid.org/0000-0002-0858-291X"
-version: 5.8.5
-date-released: "2026-12-02"
+version: 5.8.6
+date-released: "2026-12-22"
 doi: 10.5281/zenodo.3245496
 license: MIT
 repository-code: "https://github.com/QuantumKitHub/TensorOperations.jl"
