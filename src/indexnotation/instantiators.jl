@@ -98,7 +98,7 @@ function instantiate(
     throw(ArgumentError("problem with parsing $ex"))
 end
 
-_indexpositions(indices, labels) = (map(l -> findfirst(isequal(l), indices), labels)...,)
+_indexpositions(labels, indices) = (map(l -> findfirst(isequal(l), indices), labels)...,)
 
 function instantiate_generaltensor(
         dst, β, ex::Expr, α, leftind::Vector{Any}, rightind::Vector{Any},
@@ -108,8 +108,8 @@ function instantiate_generaltensor(
     srcind = vcat(srcleftind, srcrightind)
     α = simplify_scalarmul(α, α2)
 
-    p1 = _indexpositions(srcind, leftind)
-    p2 = _indexpositions(srcind, rightind)
+    p1 = _indexpositions(leftind, srcind)
+    p2 = _indexpositions(rightind, srcind)
     p = (p1, p2)
 
     out = Expr(:block)
@@ -138,7 +138,7 @@ function instantiate_generaltensor(
 
     if hastraceindices(ex)
         traceind = unique(setdiff(setdiff(srcind, leftind), rightind))
-        q1 = _indexpositions(srcind, traceind)
+        q1 = _indexpositions(traceind, srcind)
         q2 = (map(l -> findlast(isequal(l), srcind), traceind)...,)
         if any(x -> (x === nothing), (p1..., p2..., q1..., q2...)) ||
                 !isperm((p1..., p2..., q1..., q2...)) ||
@@ -224,8 +224,8 @@ function instantiate_contraction(
     else
         A, indlA, indrA, αA, conj = decomposegeneraltensor(exA)
         indA = vcat(indlA, indrA)
-        poA = _indexpositions(indA, oindA)
-        pcA = _indexpositions(indA, cind)
+        poA = _indexpositions(oindA, indA)
+        pcA = _indexpositions(cind, indA)
         conjA = conj
         α = simplify_scalarmul(α, αA)
         Atemp = false
@@ -240,16 +240,16 @@ function instantiate_contraction(
     else
         B, indlB, indrB, αB, conj = decomposegeneraltensor(exB)
         indB = vcat(indlB, indrB)
-        poB = _indexpositions(indB, oindB)
-        pcB = _indexpositions(indB, cind)
+        poB = _indexpositions(oindB, indB)
+        pcB = _indexpositions(cind, indB)
         conjB = conj
         α = simplify_scalarmul(α, αB)
         Btemp = false
     end
 
     oindAB = vcat(oindA, oindB)
-    p1 = _indexpositions(oindAB, leftind)
-    p2 = _indexpositions(oindAB, rightind)
+    p1 = _indexpositions(leftind, oindAB)
+    p2 = _indexpositions(rightind, oindAB)
 
     pAB = (p1, p2)
     pA = (poA, pcA)
