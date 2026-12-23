@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased](https://github.com/QuantumKitHub/TensorOperations.jl/compare/v5.8.5...HEAD)
+## [Unreleased](https://github.com/QuantumKitHub/TensorOperations.jl/compare/v5.8.6...HEAD)
 
 ### Added
 
@@ -18,6 +18,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 ### Performance
+
+## [5.8.6](https://github.com/QuantumKitHub/TensorOperations.jl/compare/v5.8.5...v5.8.6) - 2026-12-22
+
+### Changed
+
+- The minimum supported versions are now Strided 2.7 and StridedViews 0.5.5 ([#334](https://github.com/QuantumKitHub/TensorOperations.jl/pull/334)).
+- Real scalars are standardized to `real(scalartype(C))` for complex output tensors `C`, avoiding complex-by-complex scaling ([#334](https://github.com/QuantumKitHub/TensorOperations.jl/pull/334)).
+
+### Fixed
+
+- The Enzyme rules accept any activity annotation for the allocator, `AMDAllocator` and `BufferAllocator` are marked inactive for Enzyme, and the rules for `tensoralloc` only apply to `AbstractArray` types, so custom wrapper types allocate correctly ([#337](https://github.com/QuantumKitHub/TensorOperations.jl/pull/337)).
+- The Enzyme rules are no longer inlined ([#343](https://github.com/QuantumKitHub/TensorOperations.jl/pull/343)).
+
+### Performance
+
+- The Strided backend has less overhead for small arrays: `tensoradd!`, trace and contraction call the Strided kernels directly with views that are built without normalizing their strides, and zero `α` is handled up front ([#334](https://github.com/QuantumKitHub/TensorOperations.jl/pull/334)).
+- `blas_contract!` skips costing the swapped contraction order when the given order needs no copies ([#334](https://github.com/QuantumKitHub/TensorOperations.jl/pull/334)).
+- The tensor macros and Mooncake pullbacks no longer box captured variables in closures ([#345](https://github.com/QuantumKitHub/TensorOperations.jl/pull/345)).
 
 ## [5.8.5](https://github.com/QuantumKitHub/TensorOperations.jl/compare/v5.8.4...v5.8.5) - 2026-12-02
 

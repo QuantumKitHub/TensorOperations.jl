@@ -102,6 +102,12 @@ if !is_buildkite
         include("polynomials.jl")
     end
 
+    if isdefined(Test, :detect_closure_boxes)
+        @testset "Closure boxes" begin
+            @test isempty(Test.detect_closure_boxes(TensorOperations))
+        end
+    end
+
     @testset "Aqua" verbose = true begin
         using Aqua
         Aqua.test_all(TensorOperations)
