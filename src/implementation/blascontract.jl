@@ -56,9 +56,7 @@ end
 function _pack_blas_input(::Type{T}, A, pA, backend, allocator) where {T}
     tmp = tensoralloc_add(T, A, pA, false, Val(true), allocator)
     packed = tensoradd!(SV(tmp), A, pA, false, One(), Zero(), backend, allocator)
-    # The view keeps storage alive. Returning the default Array would make it escape.
-    handle = allocator isa DefaultAllocator && tmp isa Array ? nothing : tmp
-    return _blas_matrix(packed, trivialpermutation(pA)), handle
+    return _blas_matrix(packed, trivialpermutation(pA)), tmp
 end
 
 # Pass each matrix directly to the next step to avoid a union of packed and
@@ -69,7 +67,7 @@ function _blas_contract!(C, A, pA, B, pB, pAB, plan, α, β, backend, allocator)
     else
         Amat, A_ = _pack_blas_input(eltype(C), A, pA, backend, allocator)
         _blas_contract_B!(C, Amat, B, pB, pAB, plan, α, β, backend, allocator)
-        isnothing(A_) || tensorfree!(A_, allocator)
+        tensorfree!(A_, allocator)
         return C
     end
 end
@@ -79,7 +77,7 @@ function _blas_contract_B!(C, A, B, pB, pAB, plan, α, β, backend, allocator)
     else
         Bmat, B_ = _pack_blas_input(eltype(C), B, pB, backend, allocator)
         _blas_contract_C!(C, A, Bmat, pAB, plan, α, β, backend, allocator)
-        isnothing(B_) || tensorfree!(B_, allocator)
+        tensorfree!(B_, allocator)
         return C
     end
 end
