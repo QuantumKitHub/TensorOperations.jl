@@ -417,3 +417,35 @@ end
         end
     end
 end
+
+@testset "BLAS vector contractions" for n in (0, 4)
+    A = randn(ComplexF64, 3, n)
+    x = randn(ComplexF64, n)
+    y = randn(Float32, n)
+    C = fill(ComplexF64(NaN), 3)
+    backend = StridedBLAS()
+
+    @tensor backend = backend C[i] = A[i, k] * x[k]
+    @test C ≈ A * x
+    @tensor backend = backend C[i] += x[k] * A[i, k]
+    @test C ≈ 2 * (A * x)
+
+    # An empty input can require conversion even when its packing cost is zero.
+    fill!(C, NaN)
+    @tensor backend = backend C[i] = A[i, k] * y[k]
+    @test C ≈ A * y
+end
+
+@testset "BLAS reversed contraction avoids an output temporary" begin
+    A = randn(ComplexF64, 2, 3, 4)
+    B = randn(ComplexF64, 4, 5)
+    C = zeros(ComplexF64, 5, 2, 3)
+    alloc = BufferAllocator()
+    # C[j, i, l] = A[i, l, k] * B[k, j] can be written directly as Bᵀ * Aᵀ.
+    tensorcontract!(
+        C, A, ((1, 2), (3,)), false, B, ((1,), (2,)), false,
+        ((3, 1, 2), ()), 1, 0, StridedBLAS(), alloc
+    )
+    @test C ≈ reshape(transpose(reshape(A, 6, 4) * B), 5, 2, 3)
+    @test alloc.max_offset == 0
+end
