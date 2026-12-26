@@ -14,12 +14,22 @@ function blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
         map(n -> ifelse(n > N₁, n - N₁, n + N₂), pAB)
     end
     cp = allocator_checkpoint!(allocator)
-    memcost = contract_memcost(C, A, pA, B, pB, pAB)
-    if iszero(memcost) || memcost <= contract_memcost(C, B, rpB, A, rpA, rpAB)
-        C = _blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
-    else
-        C = _blas_contract!(C, B, rpB, A, rpA, rpAB, α, β, backend, allocator)
+    cost, plan = _blas_plan(C, A, pA, B, pB, pAB)
+    # Empty operands may need packing even when the cost is zero.
+    if ndims(C) <= 1 && ndims(A) <= 2 && ndims(B) <= 2 && plan.a && plan.b && plan.c
+        mul!(_blas_matrix(C, plan.ipAB), _blas_matrix(A, pA), _blas_matrix(B, pB), α, β)
+        allocator_reset!(allocator, cp)
+        return C
     end
+    if !iszero(cost)
+        reversecost, reverseplan = _blas_plan(C, B, rpB, A, rpA, rpAB)
+        if reversecost < cost
+            C = _blas_contract!(C, B, rpB, A, rpA, rpAB, reverseplan, α, β, backend, allocator)
+            allocator_reset!(allocator, cp)
+            return C
+        end
+    end
+    C = _blas_contract!(C, A, pA, B, pB, pAB, plan, α, β, backend, allocator)
     allocator_reset!(allocator, cp)
     return C
 end
@@ -42,37 +52,38 @@ function blas_contract!(
     return C
 end
 
-# implement necessary permutations - each input is made BLAS-contractable and reshaped into a
-# matrix in a separate step within each branch, to avoid boxing/type instabilities from
-# returning a union of the input and its permuted copy; as the subsequent steps only receive
-# matrices, they no longer depend on the number of indices of the inputs
-function _blas_contract!(C, A, pA, B, pB, pAB, α, β, backend, allocator)
-    ipAB = oindABinC(pAB, pA, pB)
-    if isblascontractable(A, pA) && eltype(A) == eltype(C)
-        return _blas_contract_B!(C, _blas_matrix(A, pA), B, pB, pAB, ipAB, α, β, backend, allocator)
+# Share packing code across contractions that differ only in the other input.
+function _pack_blas_input(::Type{T}, A, pA, backend, allocator) where {T}
+    tmp = tensoralloc_add(T, A, pA, false, Val(true), allocator)
+    packed = tensoradd!(SV(tmp), A, pA, false, One(), Zero(), backend, allocator)
+    return _blas_matrix(packed, trivialpermutation(pA)), tmp
+end
+
+# Pass each matrix directly to the next step to avoid a union of packed and
+# unpacked views and drop the original input rank from later specializations.
+function _blas_contract!(C, A, pA, B, pB, pAB, plan, α, β, backend, allocator)
+    if plan.a
+        return _blas_contract_B!(C, _blas_matrix(A, pA), B, pB, pAB, plan, α, β, backend, allocator)
     else
-        A_ = tensoralloc_add(eltype(C), A, pA, false, Val(true), allocator)
-        Anew = tensoradd!(SV(A_), A, pA, false, One(), Zero(), backend, allocator)
-        Amat = _blas_matrix(Anew, trivialpermutation(pA))
-        _blas_contract_B!(C, Amat, B, pB, pAB, ipAB, α, β, backend, allocator)
+        Amat, A_ = _pack_blas_input(eltype(C), A, pA, backend, allocator)
+        _blas_contract_B!(C, Amat, B, pB, pAB, plan, α, β, backend, allocator)
         tensorfree!(A_, allocator)
         return C
     end
 end
-function _blas_contract_B!(C, A, B, pB, pAB, ipAB, α, β, backend, allocator)
-    if isblascontractable(B, pB) && eltype(B) == eltype(C)
-        return _blas_contract_C!(C, A, _blas_matrix(B, pB), pAB, ipAB, α, β, backend, allocator)
+function _blas_contract_B!(C, A, B, pB, pAB, plan, α, β, backend, allocator)
+    if plan.b
+        return _blas_contract_C!(C, A, _blas_matrix(B, pB), pAB, plan, α, β, backend, allocator)
     else
-        B_ = tensoralloc_add(eltype(C), B, pB, false, Val(true), allocator)
-        Bnew = tensoradd!(SV(B_), B, pB, false, One(), Zero(), backend, allocator)
-        Bmat = _blas_matrix(Bnew, trivialpermutation(pB))
-        _blas_contract_C!(C, A, Bmat, pAB, ipAB, α, β, backend, allocator)
+        Bmat, B_ = _pack_blas_input(eltype(C), B, pB, backend, allocator)
+        _blas_contract_C!(C, A, Bmat, pAB, plan, α, β, backend, allocator)
         tensorfree!(B_, allocator)
         return C
     end
 end
-function _blas_contract_C!(C, A, B, pAB, ipAB, α, β, backend, allocator)
-    if isblasdestination(C, ipAB)
+function _blas_contract_C!(C, A, B, pAB, plan, α, β, backend, allocator)
+    ipAB = plan.ipAB
+    if plan.c
         mul!(_blas_matrix(C, ipAB), A, B, α, β)
     else
         TC = eltype(C)
@@ -157,9 +168,13 @@ function oindABinC(pAB, pA, pB)
     return (oindAinC, oindBinC)
 end
 
-function contract_memcost(C, A, pA, B, pB, pAB)
+function _blas_plan(C, A, pA, B, pB, pAB)
     ipAB = oindABinC(pAB, pA, pB)
-    return length(A) * (!isblascontractable(A, pA) || eltype(A) !== eltype(C)) +
-        length(B) * (!isblascontractable(B, pB) || eltype(B) !== eltype(C)) +
-        length(C) * !isblasdestination(C, ipAB)
+    a = isblascontractable(A, pA) && eltype(A) === eltype(C)
+    b = isblascontractable(B, pB) && eltype(B) === eltype(C)
+    c = isblasdestination(C, ipAB)
+    cost = length(A) * !a + length(B) * !b + length(C) * !c
+    return cost, (; a, b, c, ipAB)
 end
+
+contract_memcost(C, A, pA, B, pB, pAB) = first(_blas_plan(C, A, pA, B, pB, pAB))
